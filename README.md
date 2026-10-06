@@ -1,0 +1,157 @@
+# OpsInsight
+
+Standalone AI operations assistant for restaurant and retail operations. Load sales and inventory
+data (seeded demo or CSV), ask questions in plain language, get explained answers with tables and
+charts, and generate a weekly management report. The model never touches the database directly:
+it can only call allowlisted, parameterized analytical tools, and every call is audited.
+
+OpsInsight complements the [Enterprise Integration Hub](https://github.com/hassan9-9/enterprise-integration-hub),
+which owns live SQL Server connectivity. OpsInsight owns the question layer. The two do not share
+a database; an EIH connector is a post-v1 item.
+
+Status: **Phase P0 (project foundation)**. See [`docs/progress.md`](docs/progress.md).
+
+## Tech stack
+
+| Layer   | Choice                                                                                                                                  |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| API     | NestJS 11 (Express adapter), TypeScript strict, Zod (`nestjs-zod`), Pino (`nestjs-pino`), Helmet, Swagger. Prisma and BullMQ from P1/P6 |
+| Web     | Next.js 16 (app router), React 19, Tailwind CSS 4, shadcn/ui. TanStack Query and React Hook Form from P7                                |
+| Shared  | `packages/shared`: API envelope types, DTO Zod schemas                                                                                  |
+| Data    | PostgreSQL 16, Redis 7 (local via Docker Compose)                                                                                       |
+| Tooling | pnpm workspaces, Node 24, ESLint (flat config), Prettier, Vitest                                                                        |
+| CI      | GitLab CI (`.gitlab-ci.yml`); GitHub is a push mirror (ADR-0006)                                                                        |
+
+Architecture, requirements, and decisions live in [`docs/`](docs/).
+
+## Repository layout
+
+```text
+apps/
+  api/            NestJS API (src/modules/<area>, src/common, src/config)
+  web/            Next.js app (src/app, src/features, src/components/ui)
+packages/
+  shared/         Types and Zod schemas shared by api and web
+docs/             SRS, use cases, architecture, ADRs, phases and prompts, progress
+.cursor/rules/    Project rules for the AI pair programmer
+docker-compose.yml  Local Postgres and Redis
+.gitlab-ci.yml    CI skeleton (install, quality, test, build)
+```
+
+Request flow inside the API:
+
+```text
+Controller (thin) -> Service (logic) -> Repository / Prisma (data)
+```
+
+Every response uses one envelope: `{ success: true, data, meta? }` or
+`{ success: false, error: { code, message, details?, correlationId } }`. The correlation id is
+also returned in the `x-request-id` header.
+
+## Prerequisites
+
+- Node.js 24 (`.nvmrc`)
+- pnpm 11 (`corepack enable` picks the version from `package.json`)
+- Docker Desktop (Postgres and Redis for local development)
+
+## Getting started
+
+```bash
+# 1. Install
+pnpm install
+
+# 2. Configure environment
+cp .env.example .env                    # Docker Compose credentials
+cp apps/api/.env.example apps/api/.env  # API configuration (set a real JWT_SECRET)
+cp apps/web/.env.example apps/web/.env.local
+
+# 3. Start infrastructure
+pnpm docker:up
+
+# 4. Run everything (shared lib watch, API watch, Next.js dev)
+pnpm dev
+```
+
+Generate a `JWT_SECRET`:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Then open:
+
+| URL                                       | What                                 |
+| ----------------------------------------- | ------------------------------------ |
+| http://localhost:3000                     | Web app                              |
+| http://localhost:3000/health              | Web page calling the API via rewrite |
+| http://localhost:4000/api/v1/health       | API liveness                         |
+| http://localhost:4000/api/v1/health/ready | API readiness (Postgres, Redis)      |
+| http://localhost:4000/docs                | Swagger UI (non-production only)     |
+
+Readiness reports `degraded` with per-dependency reasons when Postgres or Redis is unreachable; the
+process stays up so the failure is visible instead of a crash loop.
+
+## Scripts
+
+Root (run across the workspace):
+
+| Command             | Description                                   |
+| ------------------- | --------------------------------------------- |
+| `pnpm dev`          | Run api and web in watch mode                 |
+| `pnpm dev:api`      | API only                                      |
+| `pnpm dev:web`      | Web only                                      |
+| `pnpm build`        | Build shared, api, web                        |
+| `pnpm lint`         | ESLint in every package                       |
+| `pnpm format`       | Prettier write                                |
+| `pnpm format:check` | Prettier check (CI gate)                      |
+| `pnpm typecheck`    | `tsc --noEmit` in every package               |
+| `pnpm test`         | Vitest in every package                       |
+| `pnpm docker:up`    | Start Postgres and Redis                      |
+| `pnpm docker:down`  | Stop them (volumes kept)                      |
+| `pnpm docker:logs`  | Follow container logs                         |
+| `pnpm db:*`         | Prisma commands (placeholders until Phase P1) |
+
+Run the CI gates locally before pushing:
+
+```bash
+pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
+```
+
+## Environment variables
+
+Every API variable is validated at startup by `apps/api/src/config/env.schema.ts`; the process
+refuses to boot on missing or invalid values. See `apps/api/.env.example` for the full list and
+defaults. Never commit `.env` files; only `.env.example` files are tracked.
+
+| Variable                                                            | Purpose                                                 |
+| ------------------------------------------------------------------- | ------------------------------------------------------- |
+| `PORT`, `NODE_ENV`                                                  | API port and mode (`development`, `test`, `production`) |
+| `LOG_LEVEL`, `LOG_PRETTY`                                           | Pino level; pretty output in development only           |
+| `CORS_ORIGIN`                                                       | Browser origin allowed with credentials                 |
+| `DATABASE_URL`, `DIRECT_URL`                                        | Postgres runtime (pooled) and migration URLs            |
+| `REDIS_URL`                                                         | Redis for BullMQ, rate limits, cache                    |
+| `JWT_SECRET`, `JWT_ACCESS_TTL`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE` | Auth settings (used from P2)                            |
+| `API_URL` (web, server-side)                                        | Where Next.js proxies `/api/*`                          |
+
+## Development workflow
+
+Work is done phase by phase from [`docs/phases-and-prompts.md`](docs/phases-and-prompts.md).
+One phase = one prompt = one branch = one review. Branch names use `feature/`, `fix/`, `chore/`,
+`ci/`, `docs/`; commits follow Conventional Commits; releases are `vX.Y.Z` tags. Non-obvious
+decisions are ADRs in [`docs/decisions.md`](docs/decisions.md). Full rules:
+[`docs/engineering-workflow-rules.md`](docs/engineering-workflow-rules.md).
+
+## Documentation
+
+| Document                                                   | Content                                                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------ |
+| [`docs/srs.md`](docs/srs.md)                               | Functional and non-functional requirements, v1 exit criteria |
+| [`docs/use-cases.md`](docs/use-cases.md)                   | Use cases and reference questions                            |
+| [`docs/architecture.md`](docs/architecture.md)             | Context, containers, module map, ERD, sequences              |
+| [`docs/decisions.md`](docs/decisions.md)                   | Architecture decision records                                |
+| [`docs/phases-and-prompts.md`](docs/phases-and-prompts.md) | Phase plan and prompts                                       |
+| [`docs/progress.md`](docs/progress.md)                     | What shipped per phase, open items                           |
+
+## License
+
+Private portfolio project. All rights reserved.

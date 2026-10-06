@@ -1,0 +1,46 @@
+import { Module } from "@nestjs/common";
+import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
+import { LoggerModule } from "nestjs-pino";
+import { ZodValidationPipe } from "nestjs-zod";
+
+import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
+import { EnvelopeInterceptor } from "./common/interceptors/envelope.interceptor";
+import { AppConfigModule } from "./config/config.module";
+import { AppConfigService } from "./config/config.service";
+import { HealthModule } from "./modules/health/health.module";
+
+@Module({
+  imports: [
+    AppConfigModule,
+    LoggerModule.forRootAsync({
+      inject: [AppConfigService],
+      useFactory: (config: AppConfigService) => ({
+        pinoHttp: {
+          level: config.get("LOG_LEVEL"),
+          // req.id is set by correlationIdMiddleware (see main.ts) before pino-http runs.
+          genReqId: (req) => (req as { id?: string }).id ?? "unknown",
+          customProps: (req) => ({ correlationId: (req as { id?: string }).id }),
+          redact: {
+            paths: ["req.headers.authorization", "req.headers.cookie", "res.headers['set-cookie']"],
+            censor: "[redacted]",
+          },
+          autoLogging: {
+            // Health probes are noisy and carry no business value in logs.
+            ignore: (req) => (req.url ?? "").startsWith("/api/v1/health"),
+          },
+          transport:
+            config.isDevelopment && config.get("LOG_PRETTY")
+              ? { target: "pino-pretty", options: { colorize: true, singleLine: true } }
+              : undefined,
+        },
+      }),
+    }),
+    HealthModule,
+  ],
+  providers: [
+    { provide: APP_PIPE, useClass: ZodValidationPipe },
+    { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+  ],
+})
+export class AppModule {}

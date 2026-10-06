@@ -1,0 +1,37 @@
+---
+description: OpsInsight - milestone-by-milestone workflow, response style, and definition of done
+alwaysApply: true
+---
+
+# Development workflow
+
+Work phase-by-phase from `docs/phases-and-prompts.md`. One prompt = one branch = one review.
+Generate only the requested phase, then **stop**. Never continue into the next phase automatically.
+
+Before implementing, inspect the repository. The repository is the source of truth: never invent
+endpoints, DTO fields, env vars, Prisma models, or behavior that does not exist. If the frontend
+needs something the API does not provide, report the gap instead of working around it.
+
+## After implementing a phase
+
+1. Explain the architecture for this phase and the key design decisions. Non-obvious decisions
+   become an ADR appended to `docs/decisions.md`.
+2. List manual configuration required (env vars added to `.env.example`, migrations, secrets).
+3. Give the commands to run and the manual verification steps (URLs, sample requests, expected results).
+4. Suggest git commands (suggestions only).
+5. Update `docs/progress.md`: phase status, what changed, open items.
+6. Stop and wait for review.
+
+## Definition of done
+
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` pass.
+- Guardrail code written in this phase (validators, guards, tool schemas and SQL builders, upload
+  parsing, job idempotency) ships with unit tests in the same phase.
+- No secrets in code, logs, docs, or CI output. `.env.example` updated.
+
+## Git
+
+Never run git mutations (commit, push, merge, branch, tag, rebase) unless the user explicitly asks
+in that message. Read-only git is fine. The user creates branches, reviews, tests, commits, pushes,
+and merges to `develop` and `main`. Branch names: `feature/`, `fix/`, `chore/`, `ci/`, `docs/`.
+Commit messages: Conventional Commits.

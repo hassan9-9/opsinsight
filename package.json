@@ -1,0 +1,32 @@
+{
+  "name": "opsinsight",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.15.1",
+  "engines": {
+    "node": ">=24 <25",
+    "pnpm": ">=11"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter \"./apps/*\" dev",
+    "dev:api": "pnpm --filter @opsinsight/api dev",
+    "dev:web": "pnpm --filter @opsinsight/web dev",
+    "build": "pnpm -r --if-present build",
+    "lint": "pnpm -r --if-present lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "db:generate": "pnpm --filter @opsinsight/api db:generate",
+    "db:migrate": "pnpm --filter @opsinsight/api db:migrate",
+    "db:deploy": "pnpm --filter @opsinsight/api db:deploy",
+    "db:seed": "pnpm --filter @opsinsight/api db:seed",
+    "db:studio": "pnpm --filter @opsinsight/api db:studio",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  },
+  "devDependencies": {
+    "prettier": "^3.9.6"
+  }
+}

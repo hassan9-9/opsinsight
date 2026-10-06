@@ -1,0 +1,177 @@
+# OpsInsight: Architecture decisions
+
+Append-only. Same style as EIH `docs/decisions.md`. Status values: Proposed, Accepted, Superseded.
+
+## ADR-0001 NestJS (Express adapter) for the API
+
+Status: Accepted
+
+Decision: NestJS with the default Express adapter. No Fastify, microservices, CQRS, or GraphQL in v1.
+
+Reason:
+
+- EIH deliberately used plain Express (EIH ADR-0001) and deferred NestJS. This project is the planned step up, in the same TypeScript/Node family.
+- The domain splits into clear modules (auth, datasets, ingest, tools, ai, chat, reports, audit); DI, guards, pipes, and interceptors map directly onto the real cross-cutting needs (auth, validation, audit, correlation id).
+- `@nestjs/bullmq` gives first-class queue integration for report jobs.
+- Express adapter keeps the knowledge from EIH (middleware, req/res, SSE) usable.
+
+Consequences: a few days of Nest learning in Phase 0 and Phase 2; strict module boundaries documented in `architecture.md`.
+
+## ADR-0002 PostgreSQL, not MongoDB
+
+Status: Accepted
+
+Decision: PostgreSQL for everything (app tables and sandbox fact tables). No MongoDB.
+
+Reason:
+
+- The workload is relational and analytical: sales lines join products, categories, stores, and dates; every tool is a `GROUP BY` / window / period comparison. That is SQL's home ground. MongoDB aggregation pipelines can express it, but they are harder to read, review, and index for this shape, and the LLM tool layer would have to generate or template pipelines instead of parameterized SQL.
+- Safety story is simpler in SQL: parameterized statements, a read-only role with `SELECT` on one schema, `statement_timeout`, `LIMIT` enforcement, and later a validator for constrained SQL. Equivalent guardrails for generated Mongo pipelines are less mature and less legible to a reviewer.
+- Integrity: foreign keys and unique constraints (`Product(datasetId, externalId)`, `Report(datasetId, weekStart)`) do real work during CSV import and job idempotency. Mongo pushes that into application code.
+- Continuity: Prisma and Postgres knowledge from EIH transfers; the new learning budget goes to NestJS, LLM tooling, and queues, not to a second database paradigm.
+- Where documents genuinely help (chat message parts, import rejected samples, KPI snapshots), Postgres `jsonb` covers it. `pgvector` is available later if RAG is added.
+
+When MongoDB would have been the right call: document-centric data with no joins, schemaless ingestion of heterogeneous events, or a team already operating Mongo in production. None apply here.
+
+## ADR-0003 Prisma as ORM; migrations with `migrate deploy` only outside local
+
+Status: Accepted
+
+Decision: Prisma (latest stable at Phase 0; if Prisma 7, use the driver adapter `@prisma/adapter-pg` and `prisma.config.ts`). Production and any shared environment run `prisma migrate deploy` only.
+
+Reason: same reasoning as EIH ADR-0002 and its deployment doc; the adapter setup is a small, worthwhile increment over EIH's pinned Prisma 6.
+
+## ADR-0004 Hosted Postgres: Neon for the demo environment, RDS remains a config swap
+
+Status: Proposed (confirm before Phase 8)
+
+Decision: Local development uses Postgres in Docker Compose (as in EIH). The deployed demo environment uses Neon. The application depends only on `DATABASE_URL` (pooled) and `DIRECT_URL` (migrations), so moving to Amazon RDS later is configuration, not code.
+
+Trade-offs considered:
+
+| Aspect                              | Docker locally + RDS (EIH way)                             | Neon                                                                                                                              |
+| ----------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Cost for a portfolio demo           | RDS smallest instance is a monthly bill even when idle     | Free tier, scale to zero                                                                                                          |
+| Setup effort                        | VPC, subnets, security groups, parameter groups, snapshots | Minutes; connection strings                                                                                                       |
+| Branching per feature or per CI run | Manual snapshots/restores                                  | Built-in database branches (useful for merge-request preview databases)                                                           |
+| Cold start                          | None                                                       | Free tier suspends after inactivity; first query after idle is slower. Mitigate with pooled URL, a readiness ping, or a paid tier |
+| Connection model                    | Direct                                                     | PgBouncer pooling; Prisma needs `?pgbouncer=true` on the runtime URL and a direct URL for migrations                              |
+| Enterprise credibility              | Strong: VPC, IAM, backups, encryption story                | Serverless story; different but also relevant                                                                                     |
+| Vendor lock-in                      | AWS                                                        | Neon (standard Postgres; migration is a dump/restore)                                                                             |
+| Extensions                          | Full RDS list                                              | Common ones including `pgvector`                                                                                                  |
+
+Reason for Neon in v1: cost and speed, plus learning a serverless Postgres and its pooling constraints, which is a different lesson than EIH taught. Reason for keeping RDS one config change away: enterprise interviews will ask about it, and EIH already proves you can run it.
+
+## ADR-0005 Redis and BullMQ for background jobs
+
+Status: Accepted
+
+Decision: Redis 7 (Docker locally) with BullMQ via `@nestjs/bullmq`. One queue `reports` in v1. Worker runs from the same image in worker mode.
+
+Reason: report generation calls the LLM and several queries; it should not block an HTTP request and needs retries and idempotency. BullMQ is the standard Node choice and teaches queue semantics (job ids, backoff, concurrency, graceful shutdown). Hosted Redis for the demo: Upstash (cheap) or ElastiCache Serverless; an in-task Redis container is acceptable for a demo because report jobs are idempotent and re-triggerable.
+
+## ADR-0006 GitLab as primary code host and CI, GitHub as push mirror
+
+Status: Accepted (2026-09-16)
+
+Decision: Create the repository on GitLab.com, run GitLab CI/CD, and configure a push mirror to a GitHub repository for portfolio visibility.
+
+Reason:
+
+- EIH already demonstrates GitHub Actions (CI, OIDC to AWS, environments, tag-triggered deploy). Repeating it teaches little.
+- GitLab CI is common in enterprises, especially self-hosted. Its model is different enough to be worth learning: stages and `needs`, `rules`, `include` templates, environments and review apps, protected tags, built-in container registry, merge-request pipelines, OIDC `id_tokens` to AWS.
+- A push mirror keeps the code on GitHub so recruiters find it; the README states that CI runs on GitLab and links the pipelines.
+
+Trade-offs:
+
+- Free tier compute minutes are limited (400 per month at the time of writing); keep jobs lean and cached.
+- Fewer marketplace actions; more shell scripting in `.gitlab-ci.yml`. That is part of the lesson.
+- Two remotes to understand: mirror is one-way, GitHub becomes read-only; open issues and MRs on GitLab.
+
+Alternative rejected: stay on GitHub and vary only the deployment target. Kept as fallback if GitLab minutes or friction block progress.
+
+## ADR-0007 Deployment target: containers on ECS Fargate with Terraform, web on Vercel
+
+Status: Accepted (2026-09-16). Cost and task sizing to be re-checked at P8a.
+
+Decision: API and worker run as two ECS Fargate services (images in ECR, secrets in AWS Secrets Manager) behind an ALB with ACM TLS. Infrastructure is defined in Terraform. Next.js runs on Vercel with preview deployments per merge request. Deploys are triggered from `vX.Y.Z` tags in GitLab CI with a manual approval step, authenticating to AWS via GitLab OIDC (no long-lived keys, same principle as EIH).
+
+Reason:
+
+- EIH covered the "one VM" shape: EC2, Docker Compose, NGINX, certbot, SSM. The next lesson is managed containers and infrastructure as code, which EIH lacks (its AWS setup was manual console work).
+- Two services from one image (api, worker) is a natural fit for ECS task definitions and shows real operational thinking.
+- Vercel for Next.js removes NGINX and TLS chores and adds preview environments, which pair well with Neon branches.
+- Staying on AWS keeps the job-market story consistent while changing the architecture.
+
+Trade-offs:
+
+- Cost: ALB plus two small Fargate tasks is a real monthly bill (higher than EC2 t-class). Mitigation: scale worker to zero when idle, use the smallest task sizes, document the budget, tear down when not demoing (Terraform makes that safe).
+- Learning load: Terraform plus ECS plus GitLab CI in one phase. Mitigation: Phase 8 is split into 8a (Terraform + ECR + ECS with a manual push) and 8b (GitLab pipeline automation).
+
+Alternatives:
+
+- PaaS (Fly.io, Render, Railway) for api and worker: cheapest and fastest, good fallback if Phase 8 runs long; weaker infrastructure story.
+- Repeat the EIH EC2/Compose/NGINX shape: known, cheap, no new learning.
+- Kubernetes (EKS): too much for a portfolio v1.
+
+## ADR-0008 Vercel AI SDK core inside NestJS for LLM access
+
+Status: Accepted
+
+Decision: Use the Vercel AI SDK core (`ai` plus a provider package) as the LLM client in the `ai` module; the web app uses the matching React hook against the Nest SSE endpoint.
+
+Reason: tools are declared with Zod schemas (already the validation library everywhere), streaming and the tool-call loop are handled, and switching providers or models is configuration. Alternative: the provider's raw SDK, which means writing the loop and stream protocol by hand; kept as fallback if the SDK's Express/Nest integration causes friction.
+
+## ADR-0009 Tools only in v1; constrained free-form SQL deferred to v1.1
+
+Status: Accepted
+
+Decision: The LLM can call only allowlisted, parameterized tools in v1. A `runReadOnlySql` tool with a validator and a read-only DB role is a v1.1 item.
+
+Reason: it keeps correctness and safety provable in the first release, and gives an honest interview talking point ("here is why I did not let the model write SQL first, and here is the plan to allow it safely").
+
+## ADR-0010 Same-origin API through Next.js rewrites
+
+Status: Accepted
+
+Decision: The browser calls `/api/*` on the web origin; Next.js rewrites proxy to the API URL. The refresh cookie stays first-party, `sameSite=lax`, `httpOnly`, path-scoped to the auth routes.
+
+Reason: preserves EIH's proven cookie design without NGINX in front of both apps, and works identically on Vercel and locally.
+
+## ADR-0011 Request validation with `nestjs-zod` instead of a custom pipe or `class-validator`
+
+Status: Accepted (P0)
+
+Decision: `ZodValidationPipe` from `nestjs-zod` is registered as the global `APP_PIPE`. DTOs are created with `createZodDto(schema)` from Zod schemas that live in `packages/shared`. `cleanupOpenApiDoc` post-processes the Swagger document so the Zod-derived schemas render correctly.
+
+Reason:
+
+- Zod is already the validation library for env, tool arguments, CSV rows, and the web app. One schema language everywhere; no parallel `class-validator` decorators to keep in sync.
+- Schemas in the shared package are consumed by both the API (validation) and the web (form validation, response typing). `class-validator` classes cannot be shared with a Next.js client without dragging in decorator metadata.
+- `nestjs-zod` adds Swagger integration on top of the pipe. A hand-written pipe would have been 30 lines, but it would not produce OpenAPI schemas, and P0 requires Swagger.
+- Failure mode is explicit: `ZodValidationException` is mapped to `VALIDATION_ERROR` (400) with the flattened issues by `AllExceptionsFilter`, so clients get field-level feedback inside the standard envelope.
+
+Trade-off: another dependency whose major versions have historically tracked Zod major versions (Zod 4 required nestjs-zod 5). Pinned in `apps/api/package.json`; revisit only if it blocks a Zod upgrade.
+
+## ADR-0012 Vitest (with SWC) as the single test runner, including the NestJS API
+
+Status: Accepted (P0)
+
+Decision: Vitest in all three packages. For `apps/api`, `unplugin-swc` transforms TypeScript with `decoratorMetadata: true` so Nest's dependency injection works under test. Test files are `*.test.ts` next to the code they test.
+
+Reason:
+
+- One runner, one config style, and one mental model across `packages/shared`, `apps/web`, and `apps/api`. Jest for the API plus Vitest for the web would mean two assertion libraries, two mocking APIs, and two coverage reports.
+- Vitest is the runner the EIH client already used, so the experience carries over.
+- The NestJS documentation describes exactly this setup (Vitest plus SWC) as the supported alternative to Jest; `@nestjs/testing` works unchanged. Verified in P0 by the health controller test, which builds a `TestingModule` with a mocked service.
+- Vite's default esbuild transform drops decorator metadata, which is why SWC is required. This is the only non-default piece of configuration and it is documented in `apps/api/vitest.config.mts`.
+
+Trade-off: Nest's CLI scaffolding (`nest generate`) still emits `*.spec.ts` files written for Jest. They are excluded from the build (`tsconfig.build.json`) and not matched by Vitest; delete them or rename to `*.test.ts` when generating code with the CLI.
+
+## ADR-0013 Nest build runs without TypeScript incremental mode
+
+Status: Accepted (P0)
+
+Decision: `apps/api/tsconfig.build.json` sets `incremental: false`. `tsconfig.json` (used by `typecheck` and the editor) keeps `incremental: true`.
+
+Reason: `nest-cli.json` has `deleteOutDir: true`, so every `nest start --watch` empties `dist/`. The incremental cache (`tsconfig.build.tsbuildinfo`) lives outside `dist/`, so TypeScript believed the output was current, reported "Found 0 errors", and emitted nothing. Node then failed with `Cannot find module 'dist/main'`. Disabling incremental mode for the build only removes the stale-cache path while keeping fast editor and typecheck feedback.

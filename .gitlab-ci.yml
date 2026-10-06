@@ -1,0 +1,111 @@
+# Continuous integration for the OpsInsight pnpm monorepo (Phase P0 skeleton).
+#
+# Runs on merge requests and on pushes to main and develop. Nothing is deployed; this pipeline
+# only proves the repository installs, passes the quality gates, and builds. Image build, Trivy
+# scan, ECR push, and the tag-triggered deploy are added in Phase P8b.
+#
+# Versions are pinned to match the repository: Node 24 (.nvmrc), pnpm 11.15.1 (packageManager).
+#
+# Stages:
+#   install   pnpm install --frozen-lockfile (cached store + node_modules passed as artifacts)
+#   quality   format:check, lint, typecheck (run in parallel)
+#   test      vitest in every package
+#   build     shared lib, NestJS API, Next.js app
+
+stages:
+  - install
+  - quality
+  - test
+  - build
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "develop"
+    # Avoid duplicate pipelines when a branch with an open MR is pushed.
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+
+default:
+  image: node:24-bookworm-slim
+  interruptible: true
+  before_script:
+    - corepack enable
+    - corepack prepare pnpm@11.15.1 --activate
+    - pnpm config set store-dir .pnpm-store
+
+variables:
+  # Public build-time value only; the real API URL is injected per environment in P8b.
+  API_URL: "https://ci.example.com"
+  # Disable telemetry and interactive prompts in CI.
+  NEXT_TELEMETRY_DISABLED: "1"
+  CI: "true"
+
+# pnpm content-addressable store is cached between pipelines, keyed by the lockfile.
+.pnpm-cache: &pnpm-cache
+  key:
+    files:
+      - pnpm-lock.yaml
+  paths:
+    - .pnpm-store
+  policy: pull
+
+install:
+  stage: install
+  cache:
+    <<: *pnpm-cache
+    policy: pull-push
+  script:
+    - pnpm install --frozen-lockfile
+  artifacts:
+    # Hand the installed workspace to the later stages instead of re-installing.
+    paths:
+      - node_modules/
+      - apps/*/node_modules/
+      - packages/*/node_modules/
+    expire_in: 1 hour
+
+.needs-install: &needs-install
+  needs: ["install"]
+  cache:
+    <<: *pnpm-cache
+
+format:
+  stage: quality
+  <<: *needs-install
+  script:
+    - pnpm format:check
+
+lint:
+  stage: quality
+  <<: *needs-install
+  script:
+    # ESLint in apps/web resolves types from the shared package's build output.
+    - pnpm --filter @opsinsight/shared build
+    - pnpm lint
+
+typecheck:
+  stage: quality
+  <<: *needs-install
+  script:
+    - pnpm --filter @opsinsight/shared build
+    - pnpm typecheck
+
+test:
+  stage: test
+  <<: *needs-install
+  script:
+    - pnpm --filter @opsinsight/shared build
+    - pnpm test
+
+build:
+  stage: build
+  <<: *needs-install
+  script:
+    - pnpm build
+  artifacts:
+    paths:
+      - packages/shared/dist/
+      - apps/api/dist/
+    expire_in: 1 day

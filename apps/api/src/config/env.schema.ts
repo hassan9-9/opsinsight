@@ -1,0 +1,50 @@
+import { z } from "zod";
+
+/**
+ * Single source of truth for environment configuration.
+ * Parsed once at bootstrap (see config.module.ts). Anything not listed here is not configuration.
+ */
+export const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+  LOG_PRETTY: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+
+  CORS_ORIGIN: z.string().url(),
+
+  DATABASE_URL: z.string().url().startsWith("postgres"),
+  DIRECT_URL: z.string().url().startsWith("postgres").optional(),
+
+  REDIS_URL: z.string().url().startsWith("redis"),
+
+  JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+  JWT_ACCESS_TTL: z.string().default("15m"),
+  REFRESH_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Validates raw process.env. Throws a readable error listing every problem so a misconfigured
+ * deployment fails fast instead of half-working.
+ */
+export function validateEnv(raw: Record<string, unknown>): Env {
+  const result = envSchema.safeParse(raw);
+  if (!result.success) {
+    const lines = result.error.issues.map(
+      (issue) => `  - ${issue.path.join(".") || "(root)"}: ${issue.message}`,
+    );
+    throw new Error(`Invalid environment configuration:\n${lines.join("\n")}`);
+  }
+  return {
+    ...result.data,
+    DIRECT_URL: result.data.DIRECT_URL ?? result.data.DATABASE_URL,
+  };
+}

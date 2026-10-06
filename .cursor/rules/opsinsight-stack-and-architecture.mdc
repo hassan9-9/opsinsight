@@ -1,0 +1,66 @@
+---
+description: OpsInsight - tech stack, NestJS module architecture, AI safety rules, coding principles
+alwaysApply: true
+---
+
+# OpsInsight
+
+Standalone AI operations assistant: load sales and inventory data (seed, CSV), ask questions,
+get explained answers, generate weekly reports. Production quality, readable by a mid-level
+full-stack developer. Prefer readability over cleverness. No unnecessary abstractions.
+
+## Stack
+
+- **API**: NestJS (Express adapter), TypeScript strict, Prisma, PostgreSQL, Redis + BullMQ
+  (`@nestjs/bullmq`), Zod (env, DTOs, tool schemas), JWT + bcrypt, Pino (`nestjs-pino`), Helmet,
+  CORS, Vercel AI SDK core (`ai`) for LLM tool calling.
+- **Web**: Next.js (app router), React, TypeScript, Tailwind CSS, shadcn/ui, TanStack Query,
+  React Hook Form, Zod.
+- **Shared**: `packages/shared` for DTO types, Zod schemas, tool result and chart spec types.
+- **Tooling**: pnpm workspaces, Node 24, ESLint, Prettier, Docker, Docker Compose (Postgres, Redis).
+
+## Architecture
+
+```
+Controller (thin) -> Service (logic) -> Repository / Prisma (data)
+```
+
+- One NestJS module per area: `health`, `auth`, `users`, `datasets`, `ingest`, `tools`, `ai`,
+  `chat`, `reports`, `audit`. Module boundaries and dependency rules are in `docs/architecture.md`.
+- Controllers validate input (DTO pipe) and call one service. No business logic in controllers.
+- Prisma access for a module's tables lives inside that module. No cross-module raw Prisma.
+- `ingest` is the only writer of sandbox fact tables. `tools` is the only builder of analytical SQL.
+- Same image runs in `api` and `worker` mode. Queue processors live in the owning module.
+- API envelope: `{ success, data, meta? }` and `{ success: false, error: { code, message, details?, correlationId } }`.
+
+## AI safety rules (non-negotiable)
+
+- The model never receives a database connection, filesystem, shell, or network tool.
+- The model may only call allowlisted tools declared in the `tools` module with Zod argument
+  schemas. Arguments are validated before execution. Invalid arguments are rejected and audited.
+- `datasetId` and `userId` come from the server context. The model and the client body never
+  choose them. Every sandbox query is parameterized and filtered by `datasetId`.
+- Result rows returned to the model are capped. Tables shown in the UI are rendered from tool
+  output, not from model text.
+- Every tool execution and every LLM call writes an audit row (`audit` module).
+- Budget guards: max tool calls per question, max tokens per request, per-user daily request cap.
+- The assistant refuses questions the tools cannot answer (forecasting, anything outside the
+  dataset) and says what it can answer instead. It never fabricates numbers.
+
+## Do NOT use
+
+CQRS, event sourcing, DDD ceremony, microservices, GraphQL, Fastify adapter, repository interfaces,
+factories "just in case", `prisma migrate dev` outside local development. Revisit only with a
+concrete need and an ADR.
+
+## Always do
+
+Strong typing at boundaries, Zod validation of every external input (HTTP, files, jobs, tool
+arguments), centralized exception filter, structured logging with correlation id, env validated at
+startup, consistent naming, small cohesive modules, SOLID where it applies naturally.
+
+## Testing
+
+Unit tests (Vitest) for guardrail code in the same phase it is written: tool schemas and SQL
+builders, auth guards, upload validators, job idempotency. API integration tests in their own
+phase. E2E after v1. Manual verification (Bruno/Postman, browser, DB inspection) every phase.
