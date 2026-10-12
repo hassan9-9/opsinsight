@@ -1,4 +1,6 @@
 node_modules
+# CI restores the pnpm content-addressable store here. It is not project source.
+.pnpm-store
 dist
 .next
 coverage

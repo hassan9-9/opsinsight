@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+# Local/CI pnpm store when store-dir is set inside the repo (.gitlab-ci.yml).
+.pnpm-store/
 
 # Environment files (examples are committed)
 .env
