@@ -175,3 +175,38 @@ Status: Accepted (P0)
 Decision: `apps/api/tsconfig.build.json` sets `incremental: false`. `tsconfig.json` (used by `typecheck` and the editor) keeps `incremental: true`.
 
 Reason: `nest-cli.json` has `deleteOutDir: true`, so every `nest start --watch` empties `dist/`. The incremental cache (`tsconfig.build.tsbuildinfo`) lives outside `dist/`, so TypeScript believed the output was current, reported "Found 0 errors", and emitted nothing. Node then failed with `Cannot find module 'dist/main'`. Disabling incremental mode for the build only removes the stale-cache path while keeping fast editor and typecheck feedback.
+
+## ADR-0014 Sandbox facts live in Postgres schema `sandbox`, app tables in schema `app`
+
+Status: Accepted (P1)
+
+Decision: Application tables (`User` through `Report`) are in Postgres schema `app`. Fact tables (`Store`, `Category`, `Product`, `SalesLine`, `InventorySnapshot`) are in schema `sandbox`.
+
+Alternative rejected: one schema and a table-name prefix. A prefix would not match the v1.1 read-only role, which is granted on a schema.
+
+Reason: `docs/architecture.md` left this choice to Phase P1, and `docs/srs.md` section 5 says a later read-only database role will have `SELECT` only on the sandbox schema. `GRANT SELECT ON ALL TABLES IN SCHEMA sandbox` does that in one statement. A prefix such as `sandbox_sales_line` would mix facts with app tables in `public` and force the role grant to list tables. Prisma multi-schema support is generally available, so each model is marked `@@schema`.
+
+Also recorded here because the ERD did not spell them out:
+
+- `RefreshToken.tokenHash` is unique. Phase P2 looks up the hashed opaque token.
+- `Category(datasetId, name)` is unique so the seed can upsert categories. The ERD has no other natural key.
+- `ImportRun.status` is `RUNNING | SUCCEEDED | FAILED`. `LlmCallAudit.status` is `OK | ERROR`. The ERD named both columns without values.
+- Foreign-key indexes were added on the relations the later modules filter by (refresh tokens by user, threads by user and dataset, messages by thread, and so on), in addition to the analytical indexes listed in the architecture.
+
+## ADR-0015 Prisma 7: pooled URL at runtime, direct URL for the CLI
+
+Status: Accepted (P1)
+
+Decision: Prisma ORM 7 with `@prisma/adapter-pg`. `PrismaService` connects with `DATABASE_URL`. `prisma.config.ts` points the CLI (`migrate`, `studio`) at `DIRECT_URL`, falling back to `DATABASE_URL`. The generated client uses `moduleFormat = "cjs"` and is written to `apps/api/src/generated/prisma` (gitignored). `prisma generate` runs before lint, typecheck, test, and build so CI does not need a database to compile.
+
+Reason: ADR-0003 required the driver adapter and `prisma.config.ts` if the project landed on Prisma 7. Prisma 7 removed `directUrl` from the schema; the CLI URL in `prisma.config.ts` is the direct connection, because Neon's pooled URL cannot run migrations. The API process keeps using the pooled URL. Nest compiles CommonJS, and Prisma infers ESM from `module: NodeNext` unless `moduleFormat` is set, which fails at runtime with `exports is not defined`.
+
+`migrate dev` is local only. Every other environment uses `prisma migrate deploy` (ADR-0003, NFR-REL-4).
+
+## ADR-0016 Demo seed upserts master data and replaces fact rows
+
+Status: Accepted (P1)
+
+Decision: `pnpm db:seed` upserts the admin user (by email), the demo dataset (fixed id), stores (by `datasetId + externalId`), categories (by `datasetId + name`), and products (by `datasetId + externalId`). It then deletes and reinserts `SalesLine` and `InventorySnapshot` rows for that dataset in batches of 5,000. Quantities come from pure functions and the fixed seed `20260106`.
+
+Reason: Sales lines and inventory snapshots have no natural unique key, only a surrogate bigint. Upserting hundreds of thousands of them would require a key the ERD does not have. Replacing the fact rows makes a second run end in the same dataset. The password from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` is bcrypt-hashed and is not required for the API process to boot.

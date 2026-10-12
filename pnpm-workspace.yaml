@@ -10,5 +10,9 @@ allowBuilds:
   sharp: true
   # Native resolver used by eslint-import-resolver-typescript (eslint-config-next)
   unrs-resolver: true
+  # Prisma CLI engines and bcrypt's native binding (seed + later auth).
+  prisma: true
+  "@prisma/engines": true
+  bcrypt: true
   # Telemetry postinstall pulled in transitively; explicitly denied.
   "@scarf/scarf": false

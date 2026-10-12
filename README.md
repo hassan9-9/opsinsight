@@ -89,27 +89,52 @@ Then open:
 | http://localhost:4000/docs                | Swagger UI (non-production only)     |
 
 Readiness reports `degraded` with per-dependency reasons when Postgres or Redis is unreachable; the
-process stays up so the failure is visible instead of a crash loop.
+process stays up so the failure is visible instead of a crash loop. The Postgres check runs
+`SELECT 1` through Prisma.
+
+## Database
+
+`pnpm db:migrate` is for local development (`prisma migrate dev`). Every other environment applies
+the committed migrations with `pnpm db:deploy` (`prisma migrate deploy`). Do not run `migrate dev`
+outside a local database.
+
+```bash
+pnpm docker:up
+pnpm db:migrate
+pnpm db:seed
+```
+
+The seed upserts the admin user, the "Demo Restaurant Group" dataset, 4 stores, 8 categories, and
+about 90 products, then reloads about 300k-500k sales lines and weekly inventory snapshots. Running
+it again prints the same date range and row counts. Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`
+in `apps/api/.env` before seeding.
+
+If port 5432 is already taken on the machine, set `POSTGRES_PORT` in the root `.env` and use that
+same port in `DATABASE_URL` and `DIRECT_URL`.
 
 ## Scripts
 
 Root (run across the workspace):
 
-| Command             | Description                                   |
-| ------------------- | --------------------------------------------- |
-| `pnpm dev`          | Run api and web in watch mode                 |
-| `pnpm dev:api`      | API only                                      |
-| `pnpm dev:web`      | Web only                                      |
-| `pnpm build`        | Build shared, api, web                        |
-| `pnpm lint`         | ESLint in every package                       |
-| `pnpm format`       | Prettier write                                |
-| `pnpm format:check` | Prettier check (CI gate)                      |
-| `pnpm typecheck`    | `tsc --noEmit` in every package               |
-| `pnpm test`         | Vitest in every package                       |
-| `pnpm docker:up`    | Start Postgres and Redis                      |
-| `pnpm docker:down`  | Stop them (volumes kept)                      |
-| `pnpm docker:logs`  | Follow container logs                         |
-| `pnpm db:*`         | Prisma commands (placeholders until Phase P1) |
+| Command             | Description                                          |
+| ------------------- | ---------------------------------------------------- |
+| `pnpm dev`          | Run api and web in watch mode                        |
+| `pnpm dev:api`      | API only                                             |
+| `pnpm dev:web`      | Web only                                             |
+| `pnpm build`        | Build shared, api, web                               |
+| `pnpm lint`         | ESLint in every package                              |
+| `pnpm format`       | Prettier write                                       |
+| `pnpm format:check` | Prettier check (CI gate)                             |
+| `pnpm typecheck`    | `tsc --noEmit` in every package                      |
+| `pnpm test`         | Vitest in every package                              |
+| `pnpm db:generate`  | Generate the Prisma client                           |
+| `pnpm db:migrate`   | Create and apply a migration locally (`migrate dev`) |
+| `pnpm db:deploy`    | Apply committed migrations (`migrate deploy`)        |
+| `pnpm db:seed`      | Load the idempotent demo dataset                     |
+| `pnpm db:studio`    | Open Prisma Studio                                   |
+| `pnpm docker:up`    | Start Postgres and Redis                             |
+| `pnpm docker:down`  | Stop them (volumes kept)                             |
+| `pnpm docker:logs`  | Follow container logs                                |
 
 Run the CI gates locally before pushing:
 
@@ -129,6 +154,7 @@ defaults. Never commit `.env` files; only `.env.example` files are tracked.
 | `LOG_LEVEL`, `LOG_PRETTY`                                           | Pino level; pretty output in development only           |
 | `CORS_ORIGIN`                                                       | Browser origin allowed with credentials                 |
 | `DATABASE_URL`, `DIRECT_URL`                                        | Postgres runtime (pooled) and migration URLs            |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`                           | Demo admin for `pnpm db:seed` only (bcrypt at rest)     |
 | `REDIS_URL`                                                         | Redis for BullMQ, rate limits, cache                    |
 | `JWT_SECRET`, `JWT_ACCESS_TTL`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE` | Auth settings (used from P2)                            |
 | `API_URL` (web, server-side)                                        | Where Next.js proxies `/api/*`                          |

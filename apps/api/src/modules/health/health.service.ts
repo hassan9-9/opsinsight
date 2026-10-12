@@ -1,26 +1,27 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import { Redis } from "ioredis";
-import { Pool } from "pg";
 
 import type { DependencyCheck, Liveness, Readiness } from "@opsinsight/shared";
 
 import { AppConfigService } from "../../config/config.service";
+import { PrismaService } from "../../prisma/prisma.service";
 import { APP_VERSION } from "../../version";
 
 const CHECK_TIMEOUT_MS = 2_000;
 
 /**
- * Liveness: the process is up. Readiness: the process can serve traffic (Postgres and Redis
- * reachable). Phase P0 checks Postgres with a tiny dedicated `pg` pool; Phase P1 replaces that
- * with Prisma. Redis stays on ioredis, which BullMQ also uses.
+ * Liveness: the process is up. Readiness: the process can serve traffic (Postgres via Prisma
+ * and Redis reachable). Redis stays on ioredis, which BullMQ also uses.
  */
 @Injectable()
 export class HealthService implements OnModuleDestroy {
   private readonly startedAt = Date.now();
-  private pgPool: Pool | undefined;
   private redis: Redis | undefined;
 
-  constructor(private readonly config: AppConfigService) {}
+  constructor(
+    private readonly config: AppConfigService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   liveness(): Liveness {
     return {
@@ -43,14 +44,13 @@ export class HealthService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await Promise.allSettled([this.pgPool?.end(), this.redis?.quit()]);
+    await this.redis?.quit();
   }
 
   private async checkPostgres(): Promise<DependencyCheck> {
     const started = Date.now();
     try {
-      const pool = this.getPgPool();
-      await withTimeout(pool.query("SELECT 1"), CHECK_TIMEOUT_MS);
+      await withTimeout(this.prisma.$queryRaw`SELECT 1`, CHECK_TIMEOUT_MS);
       return { status: "up", latencyMs: Date.now() - started };
     } catch (error) {
       return { status: "down", latencyMs: Date.now() - started, reason: sanitize(error) };
@@ -61,6 +61,11 @@ export class HealthService implements OnModuleDestroy {
     const started = Date.now();
     try {
       const client = this.getRedis();
+      // lazyConnect leaves the client in "wait" until connect(). A ping before that
+      // fails immediately because the offline queue is disabled.
+      if (client.status === "wait") {
+        await withTimeout(client.connect(), CHECK_TIMEOUT_MS);
+      }
       const pong: string = await withTimeout(client.ping(), CHECK_TIMEOUT_MS);
       if (pong !== "PONG") {
         throw new Error(`Unexpected PING reply: ${pong}`);
@@ -69,15 +74,6 @@ export class HealthService implements OnModuleDestroy {
     } catch (error) {
       return { status: "down", latencyMs: Date.now() - started, reason: sanitize(error) };
     }
-  }
-
-  private getPgPool(): Pool {
-    this.pgPool ??= new Pool({
-      connectionString: this.config.get("DATABASE_URL"),
-      max: 1,
-      connectionTimeoutMillis: CHECK_TIMEOUT_MS,
-    });
-    return this.pgPool;
   }
 
   private getRedis(): Redis {

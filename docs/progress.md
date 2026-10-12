@@ -7,7 +7,7 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | Phase | Branch                             | Status      | Notes                                                  |
 | ----- | ---------------------------------- | ----------- | ------------------------------------------------------ |
 | P0    | `feature/project-foundation`       | In review   | Scaffold complete; awaiting review, commit, first push |
-| P1    | `feature/prisma-schema-and-seed`   | Not started |                                                        |
+| P1    | `feature/prisma-schema-and-seed`   | In review   | Schema, migration, demo seed                           |
 | P2    | `feature/authentication`           | Not started |                                                        |
 | P3    | `feature/datasets-and-csv-ingest`  | Not started |                                                        |
 | P4    | `feature/analytical-tools`         | Not started |                                                        |
@@ -50,5 +50,33 @@ ADR-0011 (nestjs-zod as the validation pipe), ADR-0012 (Vitest with SWC for the 
 
 - First commit and push still to be done by the repository owner. Remotes per ADR-0006: GitLab primary, GitHub push mirror.
 - `docs/engineering-workflow-rules.md` and `.cursor/rules/*` reference `docs/progress.md`; keep this file updated at every phase.
-- `db:*` scripts are placeholders until P1 introduces Prisma.
+- `db:*` scripts run Prisma. Local development uses `pnpm db:migrate`; other environments use `pnpm db:deploy`.
 - Hydration warnings on `/health` in development come from browser extensions injecting attributes on `<body>`; not an application defect.
+
+## P1: Prisma schema and demo seed
+
+### What shipped
+
+- Prisma 7 schema in `apps/api/prisma/schema.prisma`. App tables in Postgres schema `app`, fact tables in schema `sandbox` (ADR-0014). UUID keys, bigint ids on `SalesLine` and `InventorySnapshot`, `decimal(18,4)` for money and quantities, `date` for `businessDate`, `snapshotDate`, and `weekStart`. `deletedAt` on `User` and `Dataset` only.
+- First migration `prisma/migrations/20261007092007_init`, created with `prisma migrate dev`.
+- `PrismaModule` / `PrismaService`: runtime uses `DATABASE_URL` through `@prisma/adapter-pg`; the CLI uses `DIRECT_URL` (ADR-0015). Connect failure does not crash the process.
+- Readiness checks Postgres with `SELECT 1` through Prisma.
+- `pnpm db:seed` loads an idempotent demo dataset for calendar year 2025: admin user, "Demo Restaurant Group", 4 stores, 8 categories, 90 products, daily sales with weekday, seasonal, trend, and promotion patterns, weekly inventory with 6 products below reorder on the latest snapshot. Fixed seed `20260106`. Fact rows are replaced on re-run (ADR-0016).
+- Unit tests for the pattern functions, batching, catalog shape, line-count band, and low-stock rule.
+
+### Manual verification performed
+
+- `pnpm db:migrate` applied `20261007092007_init` to local Postgres.
+- `pnpm db:seed` twice. Both runs printed `2025-01-01 .. 2025-12-31`, 4 stores, 8 categories, 90 products, 387,812 sales lines, and 18,720 inventory snapshots. The dataset row stores the same `rowCounts` and date range. The latest snapshot has 6 products below reorder.
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` pass.
+- `GET /api/v1/health/ready` returned HTTP 200 with postgres and redis both `up`. Postgres is checked with `SELECT 1` through Prisma.
+
+### Decisions recorded
+
+ADR-0014 (schemas `app` and `sandbox`), ADR-0015 (Prisma 7 pooled vs direct URL), ADR-0016 (seed upsert plus fact replace).
+
+### Open items
+
+- This machine already had a Postgres process on ports 5432 and 5433, so the local Compose mapping is `POSTGRES_PORT=5434` in the gitignored root `.env`, and `apps/api/.env` points at that port. Committed defaults stay on 5432.
+- The local role password was aligned with `apps/api/.env` after the Docker volume rejected the documented password.
+- P2 still owns login, refresh-token rotation, and guards. The `RefreshToken` table is only the schema.
