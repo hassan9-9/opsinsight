@@ -3,6 +3,6 @@ dist
 .next
 coverage
 pnpm-lock.yaml
-apps/api/prisma/generated
+apps/api/src/generated
 apps/web/next-env.d.ts
 apps/web/src/components/ui

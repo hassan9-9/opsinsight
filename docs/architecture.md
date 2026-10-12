@@ -37,7 +37,7 @@ flowchart TB
 - `apps/web`: Next.js app router, TypeScript, Tailwind, shadcn/ui, TanStack Query, React Hook Form, Zod. Uses Next.js rewrites so `/api/*` is same-origin in the browser, which keeps the refresh cookie simple (mirrors EIH's NGINX same-origin choice without NGINX).
 - `apps/api`: NestJS (Express adapter). Runs in two modes from the same image via an env flag or CLI argument: `api` (HTTP) and `worker` (BullMQ processors only). One codebase, two deployables.
 - `packages/shared`: DTO types, Zod schemas shared by web and api, tool result types, chart spec type.
-- PostgreSQL 16+: app tables and sandbox fact tables (separate Prisma schema namespaces `app` and `sandbox` or a table prefix; final choice is an ADR in Phase 1).
+- PostgreSQL 16+: app tables in schema `app`, sandbox fact tables in schema `sandbox` (ADR-0014).
 - Redis 7+: BullMQ queues (`reports`), rate limiting counters, short-lived cache for `describeDataset`.
 
 ## 3. NestJS module map

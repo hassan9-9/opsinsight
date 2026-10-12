@@ -8,6 +8,7 @@ import { EnvelopeInterceptor } from "./common/interceptors/envelope.interceptor"
 import { AppConfigModule } from "./config/config.module";
 import { AppConfigService } from "./config/config.service";
 import { HealthModule } from "./modules/health/health.module";
+import { PrismaModule } from "./prisma/prisma.module";
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { HealthModule } from "./modules/health/health.module";
         },
       }),
     }),
+    PrismaModule,
     HealthModule,
   ],
   providers: [
