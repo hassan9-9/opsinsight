@@ -51,7 +51,7 @@ src/
   prisma/                       PrismaModule, PrismaService (connect/disconnect hooks)
   modules/
     health/                     /health, /health/ready
-    auth/                       login, refresh, logout, me; JWT strategy; refresh token rotation
+    auth/                       login, refresh, logout, me; access JWT; opaque refresh rotation
     users/                      admin user management
     datasets/                   dataset CRUD, lifecycle, active-dataset selection
     ingest/                     CSV parsing, validation, batched insert, import summary
@@ -320,3 +320,4 @@ Local development: Docker Compose with Postgres and Redis; `pnpm dev` runs web, 
 - Error envelope: `{ success: false, error: { code, message, details?, correlationId } }`. Success envelope: `{ success: true, data, meta? }`. Same shape as EIH so the frontend API client patterns carry over.
 - Config: single Zod-validated env schema; app refuses to start on invalid config.
 - Security headers: Helmet; CORS restricted to the web origin with credentials.
+- Auth: `JwtAuthGuard` is global (default deny, `@Public()` opts out). `RolesGuard` enforces `@Roles()` when a route declares it. The refresh cookie is `httpOnly`, `sameSite=lax`, path `/api/v1/auth` (ADR-0010, ADR-0017).
