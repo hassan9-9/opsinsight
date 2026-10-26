@@ -31,6 +31,11 @@ describe("validateEnv", () => {
     );
   });
 
+  it("accepts the default access-token lifetime and rejects a bare number", () => {
+    expect(validateEnv(valid).JWT_ACCESS_TTL).toBe("15m");
+    expect(() => validateEnv({ ...valid, JWT_ACCESS_TTL: "15" })).toThrow(/JWT_ACCESS_TTL/);
+  });
+
   it("rejects a non-postgres DATABASE_URL", () => {
     expect(() => validateEnv({ ...valid, DATABASE_URL: "mysql://u:p@h/db" })).toThrow(
       /DATABASE_URL/,

@@ -112,6 +112,22 @@ in `apps/api/.env` before seeding.
 If port 5432 is already taken on the machine, set `POSTGRES_PORT` in the root `.env` and use that
 same port in `DATABASE_URL` and `DIRECT_URL`.
 
+## Authentication
+
+`POST /api/v1/auth/login` checks email and password and returns `{ accessToken, user }`. It also sets
+an `httpOnly`, `sameSite=lax` cookie named `refresh_token` on path `/api/v1/auth`. The access token
+is a JWT (`sub`, `role`) that lasts `JWT_ACCESS_TTL` (default 15 minutes). The refresh token is an
+opaque random value; the database stores only its SHA-256 hash. `POST /api/v1/auth/refresh` revokes
+the presented token and issues a new one. `POST /api/v1/auth/logout` revokes it and clears the cookie.
+`GET /api/v1/auth/me` requires the access token.
+
+Every route requires that token unless it is marked public (health, login, refresh, logout).
+`/api/v1/users` is admin-only: list, create, deactivate, and reset password. A temporary password is
+returned once from create and from reset. Login is limited to 10 attempts per minute per client.
+A failed login always answers `401` with `Invalid email or password`.
+
+The seed admin is `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `apps/api/.env`.
+
 ## Scripts
 
 Root (run across the workspace):
@@ -156,7 +172,7 @@ defaults. Never commit `.env` files; only `.env.example` files are tracked.
 | `DATABASE_URL`, `DIRECT_URL`                                        | Postgres runtime (pooled) and migration URLs            |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`                           | Demo admin for `pnpm db:seed` only (bcrypt at rest)     |
 | `REDIS_URL`                                                         | Redis for BullMQ, rate limits, cache                    |
-| `JWT_SECRET`, `JWT_ACCESS_TTL`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE` | Auth settings (used from P2)                            |
+| `JWT_SECRET`, `JWT_ACCESS_TTL`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE` | Access JWT, refresh-cookie lifetime, Secure cookie flag |
 | `API_URL` (web, server-side)                                        | Where Next.js proxies `/api/*`                          |
 
 ## Development workflow

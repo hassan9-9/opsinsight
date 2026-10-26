@@ -210,3 +210,19 @@ Status: Accepted (P1)
 Decision: `pnpm db:seed` upserts the admin user (by email), the demo dataset (fixed id), stores (by `datasetId + externalId`), categories (by `datasetId + name`), and products (by `datasetId + externalId`). It then deletes and reinserts `SalesLine` and `InventorySnapshot` rows for that dataset in batches of 5,000. Quantities come from pure functions and the fixed seed `20260106`.
 
 Reason: Sales lines and inventory snapshots have no natural unique key, only a surrogate bigint. Upserting hundreds of thousands of them would require a key the ERD does not have. Replacing the fact rows makes a second run end in the same dataset. The password from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` is bcrypt-hashed and is not required for the API process to boot.
+
+## ADR-0017 Opaque refresh tokens, default-deny guards, in-memory login limit
+
+Status: Accepted (P2)
+
+Decision:
+
+- The refresh token is 32 random bytes, base64url, stored only as a SHA-256 hex digest in `RefreshToken.tokenHash`. It is not a JWT. The cookie is `refresh_token`, `httpOnly`, `sameSite=lax`, `Secure` from `COOKIE_SECURE`, path `/api/v1/auth` (ADR-0010).
+- Refresh rotates: the presented row is revoked and a new row is inserted in one transaction. A revoked token presented again revokes every still-live token for that user (reuse). An unknown or expired token is a plain `401` and does not revoke the rest of the family. The error is thrown after the transaction commits, so a reuse update is not rolled back.
+- The access JWT carries `sub` and `role` and lasts `JWT_ACCESS_TTL` (default `15m`). `JwtAuthGuard` still loads the user and uses the database role, and it rejects a user who is inactive or soft-deleted. Deactivation therefore applies before the access token expires.
+- `JwtAuthGuard` is global. A route is anonymous only with `@Public()`. `RolesGuard` runs after it. A route with no `@Roles()` allows every authenticated user; `@Roles('ADMIN')` narrows that. Missing or bad credentials are `401`. The wrong role is `403`.
+- Login is limited to 10 requests per minute per client with `@nestjs/throttler` in memory, on the login route only. Health is not throttled. Redis-backed limits wait until chat rate limits need a shared store.
+- Emails are stored lowercase. Passwords use bcrypt with 12 rounds, the same cost as the demo seed. Login failure is always `401` `Invalid email or password`, including an unknown email (a dummy bcrypt compare keeps the timing close).
+- Admin create and password reset return a temporary password once. `passwordHash` is not on any response schema. Deactivate sets `isActive` to false. It refuses the caller and the last active admin. `deletedAt` is not an API operation in this phase. A user cannot change their own password yet (FR-AUTH-6).
+
+Reason: This matches SRS 3.1 and the EIH cookie design already adopted in ADR-0010. The EIH ADR-0007 to ADR-0010 text is not copied into this repository; the behavior above is the local record. An in-memory login limit is enough for a single API process in v1 and adds no new environment variable. Reloading the user closes the window where a deactivated admin could keep calling admin routes until the JWT expired.

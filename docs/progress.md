@@ -8,7 +8,7 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | ----- | ---------------------------------- | ----------- | ------------------------------------------------------ |
 | P0    | `feature/project-foundation`       | In review   | Scaffold complete; awaiting review, commit, first push |
 | P1    | `feature/prisma-schema-and-seed`   | In review   | Schema, migration, demo seed                           |
-| P2    | `feature/authentication`           | Not started |                                                        |
+| P2    | `feature/authentication`           | In review   | Login, refresh rotation, users, guards                 |
 | P3    | `feature/datasets-and-csv-ingest`  | Not started |                                                        |
 | P4    | `feature/analytical-tools`         | Not started |                                                        |
 | P5    | `feature/chat-and-ai`              | Not started | Prompt still an outline                                |
@@ -79,4 +79,28 @@ ADR-0014 (schemas `app` and `sandbox`), ADR-0015 (Prisma 7 pooled vs direct URL)
 
 - This machine already had a Postgres process on ports 5432 and 5433, so the local Compose mapping is `POSTGRES_PORT=5434` in the gitignored root `.env`, and `apps/api/.env` points at that port. Committed defaults stay on 5432.
 - The local role password was aligned with `apps/api/.env` after the Docker volume rejected the documented password.
-- P2 still owns login, refresh-token rotation, and guards. The `RefreshToken` table is only the schema.
+
+## P2: Authentication and users
+
+### What shipped
+
+- `auth` module: `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`. Login returns `{ accessToken, user }` and sets an `httpOnly`, `sameSite=lax` refresh cookie on `/api/v1/auth`. Refresh revokes the presented token and issues a new opaque token (SHA-256 at rest). Logout revokes and clears the cookie. The access token is a JWT with `sub` and `role`, default 15 minutes.
+- Global `JwtAuthGuard` (default deny, `@Public()` on health, login, refresh, and logout) and `RolesGuard` (`@Roles('ADMIN')`, `@CurrentUser()`). The guard reloads the user so a deactivated account loses access before the JWT expires.
+- `users` module, admin only: list, create (temporary password once), deactivate (not self, not the last active admin), reset password (temporary password once). `deletedAt` is not exposed. `passwordHash` is not on any response.
+- Shared Zod schemas for login, user create, and user responses. Login is rate-limited to 10 requests per minute. Swagger documents every new route, including the refresh cookie.
+- Unit tests for token hashing and rotation, guards, and last-admin protection.
+
+### Manual verification performed
+
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm --filter @opsinsight/api build` pass. API tests: 44. Shared tests: 5.
+- With the API running and Docker stopped, `GET /api/v1/health` returned 200 with no token, `GET /api/v1/auth/me` with no token returned 401, and `POST /api/v1/auth/logout` returned 200 and cleared the refresh cookie (`httpOnly`, `sameSite=lax`, path `/api/v1/auth`). `POST /api/v1/auth/login` returned 500 because Postgres refused the connection (`ECONNREFUSED`). The login, refresh, me, and viewer 403 curls still need a running database.
+
+### Decisions recorded
+
+ADR-0017 (opaque refresh rotation, default-deny guards, in-memory login limit).
+
+### Open items
+
+- FR-AUTH-6 (a user changing their own password) is out of this phase.
+- Login throttling is in-memory. A shared Redis limit belongs with the later chat rate limits.
+- This machine's Postgres is on port 5434 (see the P1 open item). Committed defaults stay on 5432.

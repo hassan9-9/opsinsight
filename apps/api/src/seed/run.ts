@@ -5,6 +5,7 @@ import { hash } from "bcrypt";
 import { z } from "zod";
 
 import { PrismaClient } from "../generated/prisma/client";
+import { BCRYPT_ROUNDS } from "../modules/auth/password";
 import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_STORES, planLinesForCombo } from "./demo-catalog";
 import {
   DEMO_DATASET_NAME,
@@ -19,7 +20,6 @@ import {
 } from "./demo-patterns";
 
 const DEMO_DATASET_ID = "00000000-0000-4000-8000-000000000001";
-const BCRYPT_ROUNDS = 12;
 
 const seedEnvSchema = z.object({
   DATABASE_URL: z.string().url().startsWith("postgres"),
