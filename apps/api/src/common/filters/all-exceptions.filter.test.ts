@@ -35,6 +35,13 @@ describe("AllExceptionsFilter.toEnvelope", () => {
     expect(body.error.message).toBe("a,b");
   });
 
+  it("maps a multer size limit to 413", () => {
+    const { status, body } = filter.toEnvelope({ code: "LIMIT_FILE_SIZE" }, "cid");
+    expect(status).toBe(413);
+    expect(body.error.code).toBe("PAYLOAD_TOO_LARGE");
+    expect(body.error.message).toContain("upload size limit");
+  });
+
   it("hides internals for unknown errors", () => {
     const { status, body } = filter.toEnvelope(new Error("db password is hunter2"), "cid");
     expect(status).toBe(500);

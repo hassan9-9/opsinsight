@@ -128,6 +128,12 @@ A failed login always answers `401` with `Invalid email or password`.
 
 The seed admin is `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `apps/api/.env`.
 
+## Datasets and CSV import
+
+Any signed-in user can list datasets, open a detail (latest import per file type, plus sample rows), and select one `READY` dataset as their active dataset. Admins can create a dataset (`IMPORTING`), rename it, archive it, or hard-delete it. Seeded datasets cannot be deleted.
+
+CSV templates are `GET /api/v1/datasets/templates/{PRODUCTS|STORES|SALES|INVENTORY}`. Import with `POST /api/v1/datasets/:id/imports?fileType=PRODUCTS` and a multipart field named `file`. Products and stores must exist before sales or inventory. A dataset becomes `READY` when it has products, stores, and at least one sales line. Inventory is optional. Column definitions are in [`docs/csv-templates.md`](docs/csv-templates.md).
+
 ## Scripts
 
 Root (run across the workspace):
@@ -173,6 +179,7 @@ defaults. Never commit `.env` files; only `.env.example` files are tracked.
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`                           | Demo admin for `pnpm db:seed` only (bcrypt at rest)     |
 | `REDIS_URL`                                                         | Redis for BullMQ, rate limits, cache                    |
 | `JWT_SECRET`, `JWT_ACCESS_TTL`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE` | Access JWT, refresh-cookie lifetime, Secure cookie flag |
+| `UPLOAD_MAX_MB`, `IMPORT_BATCH_SIZE`                                | CSV upload limit (default 50 MB) and insert batch size  |
 | `API_URL` (web, server-side)                                        | Where Next.js proxies `/api/*`                          |
 
 ## Development workflow
@@ -193,6 +200,7 @@ decisions are ADRs in [`docs/decisions.md`](docs/decisions.md). Full rules:
 | [`docs/decisions.md`](docs/decisions.md)                   | Architecture decision records                                |
 | [`docs/phases-and-prompts.md`](docs/phases-and-prompts.md) | Phase plan and prompts                                       |
 | [`docs/progress.md`](docs/progress.md)                     | What shipped per phase, open items                           |
+| [`docs/csv-templates.md`](docs/csv-templates.md)           | CSV column definitions for dataset import                    |
 
 ## License
 

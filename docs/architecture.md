@@ -290,6 +290,8 @@ sequenceDiagram
 
 Upload (multipart, size-limited) -> stream-parse CSV -> validate each row with Zod against the template -> resolve references (product/store externalId to id, cached in memory per import) -> batch insert 5,000 rows -> accumulate rejected rows with reasons (first 100 stored) -> update `ImportRun` and dataset `rowCounts`, `dateFrom`, `dateTo` -> set `READY` or `FAILED`.
 
+`READY` requires at least one product, one store, and one sales line. Inventory is optional. The user's active dataset is `User.activeDatasetId` (ADR-0018).
+
 ## 6. AI layer design
 
 - Provider abstraction: Vercel AI SDK core (`ai` + provider package) inside NestJS. Reason: typed tools with Zod schemas (continuity with the rest of the stack), streaming and tool-call loop handled, provider swap by config. Frontend uses the matching React hook against the Nest SSE endpoint. Alternative (raw OpenAI SDK) recorded in ADR.

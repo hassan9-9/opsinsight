@@ -9,7 +9,7 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | P0    | `feature/project-foundation`       | In review   | Scaffold complete; awaiting review, commit, first push |
 | P1    | `feature/prisma-schema-and-seed`   | In review   | Schema, migration, demo seed                           |
 | P2    | `feature/authentication`           | In review   | Login, refresh rotation, users, guards                 |
-| P3    | `feature/datasets-and-csv-ingest`  | Not started |                                                        |
+| P3    | `feature/datasets-and-csv-ingest`  | In review   | Datasets, CSV ingest, active dataset                   |
 | P4    | `feature/analytical-tools`         | Not started |                                                        |
 | P5    | `feature/chat-and-ai`              | Not started | Prompt still an outline                                |
 | P6    | `feature/reports-and-jobs`         | Not started | Prompt still an outline                                |
@@ -104,3 +104,29 @@ ADR-0017 (opaque refresh rotation, default-deny guards, in-memory login limit).
 - FR-AUTH-6 (a user changing their own password) is out of this phase.
 - Login throttling is in-memory. A shared Redis limit belongs with the later chat rate limits.
 - This machine's Postgres is on port 5434 (see the P1 open item). Committed defaults stay on 5432.
+
+## P3: Datasets and CSV ingest
+
+### What shipped
+
+- `datasets` module: list, detail (latest import per file type, 10 products, 5 stores, 20 sales lines), create (`IMPORTING`, source `CSV`), rename, archive, hard delete (refuses `SEED`), activate, and the signed-in user's active dataset. Active selection is `User.activeDatasetId` and only a `READY` dataset can be selected.
+- `ingest` module: `POST /api/v1/datasets/:id/imports` streams a CSV with `csv-parse`, validates each row, resolves external ids from one in-memory map, and inserts with `createMany` in batches of `IMPORT_BATCH_SIZE` (default 5,000). The first 100 rejected rows are stored. Sales and inventory require products and stores. The dataset becomes `READY` when products, stores, and sales all exist; otherwise it stays `IMPORTING`. A write failure marks the dataset `FAILED` and rolls back that import's fact rows.
+- `GET /api/v1/datasets/templates/:fileType` returns the header and two example rows. Column definitions are in `docs/csv-templates.md`.
+- Unit tests for row validators, the batch helper, external-id resolution, the rejection cap, and the READY rule.
+
+### Manual verification performed
+
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm --filter @opsinsight/api build` pass. API tests: 56. Shared tests: 7.
+- Migration `20261026103633_dataset_active_and_import_error` applied on local Postgres (port 5434).
+- Against the API on port 4001 (port 4000 is the EIH container): template downloads returned CSV with 3 lines; products and stores stayed `IMPORTING`; sales flipped the dataset to `READY`; inventory added 2 snapshots; a second sales file with two bad rows and one good row accepted 1 and rejected 2; detail showed date range `2025-06-02` .. `2025-06-03` and those counts. The verification dataset was then deleted.
+
+### Decisions recorded
+
+ADR-0018 (`csv-parse`, the READY rule, active-dataset column, import error column).
+
+### Open items
+
+- There is no un-archive. Archiving clears the active pointer.
+- CSV formula neutralization applies to later exports (NFR-SEC-6), not to values stored from an upload.
+- A crashed import that is killed mid-transaction can leave the `ImportRun` in `RUNNING` until another import is recorded. The fact rows roll back with the transaction.
+- Importing extra rows into the seeded demo dataset is allowed and will change its counts. Delete of that dataset stays refused.

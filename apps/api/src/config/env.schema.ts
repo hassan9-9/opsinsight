@@ -30,6 +30,10 @@ export const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+
+  // CSV upload. 50 MB matches NFR-SEC-6. Batch size matches the seed insert batches.
+  UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(200).default(50),
+  IMPORT_BATCH_SIZE: z.coerce.number().int().min(1).max(20_000).default(5_000),
 });
 
 export type Env = z.infer<typeof envSchema>;
