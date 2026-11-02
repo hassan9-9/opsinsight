@@ -10,6 +10,7 @@ import { EnvelopeInterceptor } from "./common/interceptors/envelope.interceptor"
 import { AppConfigModule } from "./config/config.module";
 import { AppConfigService } from "./config/config.service";
 import { AuthModule } from "./modules/auth/auth.module";
+import { DatasetsModule } from "./modules/datasets/datasets.module";
 import { HealthModule } from "./modules/health/health.module";
 import { UsersModule } from "./modules/users/users.module";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -43,6 +44,7 @@ import { PrismaModule } from "./prisma/prisma.module";
     PrismaModule,
     AuthModule,
     UsersModule,
+    DatasetsModule,
     HealthModule,
   ],
   providers: [

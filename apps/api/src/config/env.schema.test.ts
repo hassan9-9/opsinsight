@@ -16,6 +16,8 @@ describe("validateEnv", () => {
     expect(env.PORT).toBe(4000);
     expect(env.LOG_PRETTY).toBe(false);
     expect(env.DIRECT_URL).toBe(valid.DATABASE_URL);
+    expect(env.UPLOAD_MAX_MB).toBe(50);
+    expect(env.IMPORT_BATCH_SIZE).toBe(5_000);
   });
 
   it("coerces numeric and boolean-like strings", () => {

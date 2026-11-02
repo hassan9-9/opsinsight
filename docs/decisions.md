@@ -226,3 +226,16 @@ Decision:
 - Admin create and password reset return a temporary password once. `passwordHash` is not on any response schema. Deactivate sets `isActive` to false. It refuses the caller and the last active admin. `deletedAt` is not an API operation in this phase. A user cannot change their own password yet (FR-AUTH-6).
 
 Reason: This matches SRS 3.1 and the EIH cookie design already adopted in ADR-0010. The EIH ADR-0007 to ADR-0010 text is not copied into this repository; the behavior above is the local record. An in-memory login limit is enough for a single API process in v1 and adds no new environment variable. Reloading the user closes the window where a deactivated admin could keep calling admin routes until the JWT expired.
+
+## ADR-0018 CSV import with csv-parse, and when a dataset is READY
+
+Status: Accepted (P3)
+
+Decision:
+
+- CSV files are parsed with `csv-parse` in stream mode from a temp file. Papa Parse was the other option in the phase prompt; `csv-parse` is a Node transform stream and does not pull in a browser parser. The whole import runs in one Prisma transaction (3 minute timeout) so a crash rolls back the fact rows already inserted. The API then marks the `ImportRun` and the dataset `FAILED`. The client sees `IMPORT_FAILED` and a short message. Prisma error text is not returned; a Prisma code such as `P2002` is included when one exists.
+- A dataset becomes `READY` only when it has at least one product, one store, and one sales line. Inventory does not count toward `READY`. Otherwise a successful import leaves the dataset `IMPORTING`. A header that does not match the template rejects the file with 400 and does not change a dataset that was already `READY`. Sales and inventory are refused with 409 until products and stores exist. Duplicate `externalId` values are rejected rows, not a crashed import. The first 100 rejection reasons are stored; the rejected count includes the rest.
+- The active dataset is `User.activeDatasetId`, added in this phase because the ERD had no column for FR-DATA-5. It points at a `READY` dataset and is cleared when that dataset is archived, deleted, or no longer `READY`. `ImportRun.error` was added for the failure reason; the ERD named the run but not that column.
+- `deletedAt` on `Dataset` stays unused. Delete is a hard delete of facts, threads, reports, and the dataset row, and it refuses `source = SEED`. There is no separate row-count cap; `UPLOAD_MAX_MB` (default 50) is the upload limit from NFR-SEC-6.
+
+Reason: Streaming keeps a large sales file off the heap while Zod still checks every row. One transaction matches the "crash leaves a retryable dataset" rule without duplicate sales lines from a half-finished file. The READY rule matches the phase prompt: inventory is useful but a dataset without sales is not queryable. The two new columns are the smallest schema change that stores the active selection and the import error on the server.

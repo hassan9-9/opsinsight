@@ -85,6 +85,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
       };
     }
 
+    if (isFileTooLarge(exception)) {
+      return {
+        status: HttpStatus.PAYLOAD_TOO_LARGE,
+        body: {
+          success: false,
+          error: {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "CSV file exceeds the upload size limit",
+            correlationId,
+          },
+        },
+      };
+    }
+
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const raw: unknown = exception.getResponse();
@@ -115,4 +129,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       },
     };
   }
+}
+
+function isFileTooLarge(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "LIMIT_FILE_SIZE"
+  );
 }
