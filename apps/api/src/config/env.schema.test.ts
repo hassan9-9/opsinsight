@@ -18,6 +18,9 @@ describe("validateEnv", () => {
     expect(env.DIRECT_URL).toBe(valid.DATABASE_URL);
     expect(env.UPLOAD_MAX_MB).toBe(50);
     expect(env.IMPORT_BATCH_SIZE).toBe(5_000);
+    expect(env.TOOL_ROW_LIMIT_DEFAULT).toBe(50);
+    expect(env.TOOL_ROW_LIMIT_MAX).toBe(200);
+    expect(env.TOOL_STATEMENT_TIMEOUT_MS).toBe(5_000);
   });
 
   it("coerces numeric and boolean-like strings", () => {

@@ -239,3 +239,16 @@ Decision:
 - `deletedAt` on `Dataset` stays unused. Delete is a hard delete of facts, threads, reports, and the dataset row, and it refuses `source = SEED`. There is no separate row-count cap; `UPLOAD_MAX_MB` (default 50) is the upload limit from NFR-SEC-6.
 
 Reason: Streaming keeps a large sales file off the heap while Zod still checks every row. One transaction matches the "crash leaves a retryable dataset" rule without duplicate sales lines from a half-finished file. The READY rule matches the phase prompt: inventory is useful but a dataset without sales is not queryable. The two new columns are the smallest schema change that stores the active selection and the import error on the server.
+
+## ADR-0019 Period presets against dataset dateTo; parameterized Prisma.sql for tools
+
+Status: Accepted (P4)
+
+Decision:
+
+- Named period presets (`last_month`, `last_quarter`, `last_12_weeks`, `ytd`) resolve against the dataset's `dateTo`, never against the wall clock. Explicit `{ from, to }` ranges are accepted when they fall inside `[dateFrom, dateTo]`. That keeps the 2025 demo seed meaningful after the calendar moves on.
+- Analytical SQL is built with `Prisma.sql` tagged templates and run through `$queryRaw` inside a transaction that sets `statement_timeout` with `SET LOCAL`. Every query filters by `datasetId` from the server context and applies a `LIMIT`. Rows returned to callers are capped (`TOOL_ROW_LIMIT_DEFAULT` / `TOOL_ROW_LIMIT_MAX`, default 50 / 200) with `meta.truncated` when the SQL returned one extra row. There is no free-form SQL tool in v1 (ADR-0009).
+- `ToolsService.execute` is the only entry for tool runs. Unknown names are 404. Invalid Zod args write `ToolCallAudit` with `INVALID_ARGS`. Success writes `OK` with `rowCount` and `durationMs`. Exceptions write `ERROR` with a short sanitized message. Audit writes go through `AuditService` only (`ToolCallAudit` in this phase).
+- `POST /tools/:name/execute` is ADMIN-only and refused in production. It uses the caller's active READY dataset so tools can be exercised without an LLM.
+
+Reason: Presets anchored to `dateTo` match the phase prompt and avoid "empty last month" on a frozen demo year. `Prisma.sql` keeps parameters bound and the SQL reviewable in unit tests via `sql` / `values`, without introducing a query builder. A dedicated audit module keeps the write path ready for `LlmCallAudit` in P5 without letting tools touch Prisma audit tables directly.

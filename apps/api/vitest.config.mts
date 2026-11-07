@@ -17,6 +17,8 @@ export default defineConfig({
   ],
   test: {
     include: ["src/**/*.test.ts"],
+    // Seeded DB checks: pnpm test:integration (requires RUN_TOOL_INTEGRATION=1).
+    exclude: ["src/**/*.integration.test.ts"],
     environment: "node",
     globals: false,
   },
