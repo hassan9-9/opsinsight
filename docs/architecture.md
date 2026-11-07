@@ -42,34 +42,46 @@ flowchart TB
 
 ## 3. NestJS module map
 
+Status markers: (done) exists on `develop` after P4; (P5), (P6), (P7c) planned.
+
 ```text
 src/
-  main.ts                       bootstrap: helmet, cors, pino, validation, swagger (non-prod), graceful shutdown
-  app.module.ts
-  common/                       filters (AppError -> envelope), interceptors (correlation id, logging), decorators (CurrentUser, Roles), guards (JwtAuthGuard, RolesGuard)
-  config/                       env schema (Zod), typed ConfigService wrapper
-  prisma/                       PrismaModule, PrismaService (connect/disconnect hooks)
+  main.ts                       (done) bootstrap: helmet, cors, cookie-parser, pino, correlation id, swagger (non-prod), graceful shutdown
+  worker.ts                     (P6) bootstrap for worker mode: application context, no HTTP, queue processors only
+  app.module.ts                 (done) global pipe (nestjs-zod), envelope interceptor, exception filter, JwtAuthGuard + RolesGuard
+  common/                       (done) correlation-id, dates, errors/AppException, filters, guards, interceptors/envelope,
+                                       decorators: CurrentUser, Public, Roles, RawResponse (skip envelope: CSV download, SSE, Markdown download)
+  config/                       (done) env.schema.ts (single Zod schema, fail fast), AppConfigService
+  prisma/                       (done) PrismaModule, PrismaService (adapter-pg, pooled URL)
+  redis/                        (P5) RedisModule: one shared ioredis client; health, cache, budget guard, throttling use it
   modules/
-    health/                     /health, /health/ready
-    auth/                       login, refresh, logout, me; access JWT; opaque refresh rotation
-    users/                      admin user management
-    datasets/                   dataset CRUD, lifecycle, active-dataset selection
-    ingest/                     CSV parsing, validation, batched insert, import summary
-    tools/                      allowlisted analytical tools: schema (Zod), SQL builder, executor, result shaping
-    ai/                         LLM client abstraction, prompt assembly, tool-call loop, token accounting, budget guard
-    chat/                       threads, messages, SSE controller, orchestration ai <-> tools
-    reports/                    report requests, BullMQ queue + processor, Markdown rendering
-    audit/                      ToolCallAudit and LlmCallAudit writers and admin query API
-  worker.ts                     bootstrap for worker mode (imports only queue processors and their deps)
+    health/                     (done) /health, /health/ready (Postgres via Prisma, Redis PING; P6 adds reports queue counts)
+    auth/                       (done) login, refresh rotation, logout, me; password.ts, refresh-token.ts
+    users/                      (done) admin user management, last-admin protection
+    datasets/                   (done) list, detail with samples, create, rename, archive, delete, activate, active
+    ingest/                     (done) csv-stream, csv-rows (Zod per file type), references, batch, rejections, csv-template
+    tools/                      (done) tool.types (AnalyticalTool, ToolContext), tool.registry (7 tools), tools.service (validate, run, audit),
+                                       period.ts (presets vs dateTo), result.ts (row cap), sql/ (builders, fragments, query-runner with statement_timeout),
+                                       tools/*.tool.ts, tools.controller (ADMIN debug, non-prod)
+    audit/                      (done) AuditService.recordToolCall; (P5) recordLlmCall; (P7c) read API + daily usage
+    ai/                         (P5) AiToolAdapter (registry -> SDK tools, delegates to ToolsService), PromptBuilder (+ describeDataset cache),
+                                     BudgetGuard (daily cap, tool-call limit, tokens, timeout), ChartMapper (server-side ChartSpec),
+                                     AiService.streamAnswer (chat) and generateText (reports)
+    chat/                       (P5) threads CRUD, POST messages as SSE, persistence of USER/ASSISTANT rows with parts
+    reports/                    (P6) producer (POST/GET/download/retry), BullMQ processor, KPI assembly, Markdown template
+  seed/                         (done) demo catalog, patterns, run.ts
+  eval/                         (P5) reference-questions.ts + eval runner (not part of vitest or CI)
 ```
 
 Dependency rules:
 
-- `chat` and `reports` depend on `ai` and `tools`. `ai` never depends on `chat`.
+- `chat` and `reports` depend on `ai` and `tools`. `ai` never depends on `chat` or `reports`.
 - `tools` is the only module that builds SQL for the sandbox schema. It never imports `ai`.
 - `ingest` is the only module that writes to sandbox tables.
-- `audit` is written by `tools` and `ai` through an injected `AuditService`; read by an admin controller.
+- `audit` is written by `tools` and `ai` through an injected `AuditService`; read by an admin controller (P7c).
+- `redis/` is infrastructure, like `prisma/`: modules receive the client through DI and never create their own (health migrates to it in P5).
 - Controllers stay thin: validate (DTO pipe), call service, return. Services hold logic. Prisma access lives in the owning module's repository or service; no cross-module raw Prisma on another module's tables.
+- Exceptions are `AppException` with a stable `code`; the filter maps them to the envelope. New codes in P5: `AI_NOT_CONFIGURED` (503), `AI_DAILY_CAP_EXCEEDED` (429), `AI_PROVIDER_ERROR`, `AI_TIMEOUT` (stream `error` event, not HTTP status, because headers are already sent).
 
 ## 4. Data model
 
@@ -245,24 +257,30 @@ sequenceDiagram
   participant L as LLM
   U->>W: question
   W->>C: POST /chat/threads/:id/messages (SSE)
-  C->>S: send(threadId, text, user, datasetId)
+  C->>S: send(threadId, content, user)
+  S->>S: thread owned by user? dataset READY? BudgetGuard daily cap (429 before any write)
   S->>DB: insert USER message
-  S->>A: run(history, toolSchemas, budget)
-  A->>L: messages + tools
+  S->>DB: insert ASSISTANT message (empty) to obtain messageId
+  S-->>W: event message_start
+  S->>A: streamAnswer(history, userMessage, ctx{datasetId,userId,messageId})
+  A->>L: system prompt (describeDataset scope + rules) + history + tools
   L-->>A: tool_call topSellers(args)
-  A->>T: execute(topSellers, args, ctx{datasetId,userId})
-  T->>T: Zod validate args, build parameterized SQL, inject datasetId
-  T->>DB: SELECT ... WHERE dataset_id = $1 ... LIMIT n
+  A->>T: execute(topSellers, args, source chat, messageId)
+  T->>T: Zod validate args, build Prisma.sql, inject datasetId, statement_timeout
+  T->>DB: SELECT ... WHERE dataset_id = $1 ... LIMIT n+1
   DB-->>T: rows
   T->>DB: insert ToolCallAudit
-  T-->>A: capped rows + meta
+  T-->>A: ToolResult (capped rows + meta)
+  A-->>W: events tool_call, tool_result, chart (ChartMapper, server-side)
   A->>L: tool result
-  L-->>A: streamed narrative + chart spec
-  A->>DB: insert LlmCallAudit
-  A-->>S: stream
-  S-->>W: SSE chunks (text, table, chart, computed-by)
-  S->>DB: insert ASSISTANT message with parts
+  L-->>A: streamed narrative
+  A-->>W: events text_delta ...
+  A->>DB: insert LlmCallAudit (one row, aggregated tokens, cost)
+  A-->>W: events computed_by, message_end
+  S->>DB: update ASSISTANT message content + ordered parts
 ```
+
+Route names and event names are the P5 contract (section 9). The ASSISTANT row is created before any tool runs so `ToolCallAudit.messageId` and `LlmCallAudit.messageId` can point at it.
 
 ### 5.2 Weekly report job
 
@@ -294,12 +312,17 @@ Upload (multipart, size-limited) -> stream-parse CSV -> validate each row with Z
 
 ## 6. AI layer design
 
-- Provider abstraction: Vercel AI SDK core (`ai` + provider package) inside NestJS. Reason: typed tools with Zod schemas (continuity with the rest of the stack), streaming and tool-call loop handled, provider swap by config. Frontend uses the matching React hook against the Nest SSE endpoint. Alternative (raw OpenAI SDK) recorded in ADR.
-- Prompting: a system prompt that states the dataset scope (from `describeDataset`), the rules (only use tools, state period and store scope, refuse forecasting), and the output format (narrative, optional chart spec). Few-shot examples for the reference questions.
-- Tool loop guard: max 4 tool calls per question; max tokens per request; per-user daily request cap enforced in Redis.
-- Result shaping: tools return `{ columns, rows (capped), meta { period, storeScope, rowCount, truncated, durationMs } }`. The narrative is generated from these; the UI renders tables from the raw tool output, not from the model text, so numbers in tables are never "hallucinated".
+- Provider abstraction: Vercel AI SDK core (`ai` + `@ai-sdk/openai`, or `@ai-sdk/openai-compatible` when `AI_BASE_URL` is set) inside NestJS (ADR-0008). Typed tools come from the existing `AnalyticalTool.argsSchema` Zod schemas through an `AiToolAdapter`; execution is delegated to `ToolsService.execute` so the P4 validation, `datasetId` injection, row cap, and audit path are reused unchanged. The web consumes a project-owned SSE contract (section 9), not the SDK's UI stream, so the frontend does not track SDK majors.
+- What the model sees: tool names, descriptions, argument schemas, and capped `ToolResult` payloads. It never sees `datasetId`, `userId`, SQL, connection details, or uncapped rows. Invalid arguments are returned to the model as a tool error once so it can correct them; the `INVALID_ARGS` audit row is still written by `ToolsService`.
+- Prompting: the system prompt is built from `describeDataset` (name, date range, stores, categories, counts; cached in Redis per dataset for 10 minutes and invalidated on import or delete), the rules (answer only from tool results; always state period and store scope; presets are relative to the dataset's latest date; refuse forecasting and out-of-scope questions and say what can be answered; never invent numbers; no figures when no tool was called), output rules (short prose, no markdown tables because the UI renders tables from tool output), and two or three few-shot examples from the reference questions.
+- Budgets (`BudgetGuard`): per-user daily request cap in Redis (`ai:daily:{userId}:{YYYY-MM-DD}`, `INCR` + `EXPIRE`, 429 `AI_DAILY_CAP_EXCEEDED` with `resetAt`), max tool calls per question (`AI_MAX_TOOL_CALLS`, default 4, ends with `finishReason: tool_limit`), max output tokens, request timeout via `AbortSignal`. Chat messages are also rate limited per user per minute with the throttler.
+- Charts are deterministic and server-side (`ChartMapper`): a `ChartSpec` (type, title, xKey, yKeys, unit) is derived from the tool name and result columns. The model does not produce charts, so chart data cannot be fabricated.
+- Result shaping: tools return `{ columns, rows (capped), meta { period, storeScope, rowCount, truncated, durationMs } }`. The narrative is generated from these; the UI renders tables and charts from the raw tool output, not from the model text.
+- Audit: `ToolCallAudit` per tool execution (P4); `LlmCallAudit` one row per `streamAnswer` or `generateText` call with aggregated prompt/completion tokens across steps, model, duration, `costEstimate` from configured per-million-token prices, status, correlationId, messageId or reportId.
+- Two entry points: `AiService.streamAnswer` for chat (tools, streaming) and `AiService.generateText` for report narratives (no tools, constrained to a KPI JSON supplied in the prompt, P6).
 - Period presets resolve against the dataset `dateTo` (ADR-0019). SQL is `Prisma.sql` + `$queryRaw` with a per-query statement timeout and a hard `datasetId` filter.
-- Evaluation: the seven reference questions in `use-cases.md` become a script in Phase 5 that runs them against the demo dataset and compares tool selection and key numbers. P4 covers the five tool-backed questions as SQL integration tests.
+- Evaluation: the seven reference questions in `use-cases.md` live in `src/eval/reference-questions.ts` with the expected tool per question. `pnpm --filter @opsinsight/api eval:questions` runs them against the demo dataset with a real provider and fails on a wrong tool choice or a refusal that still produced numbers. Not part of vitest or CI. P4 already covers the five tool-backed questions as SQL integration tests.
+- Not configured: without `AI_API_KEY` the API boots in development and the message route returns 503 `AI_NOT_CONFIGURED`; production refuses to boot. Reports (P6) still complete with KPI sections and a fixed note instead of a narrative.
 
 ## 7. Deployment view (proposed; decision in `decisions.md` ADR-0006 and ADR-0007)
 
@@ -324,3 +347,35 @@ Local development: Docker Compose with Postgres and Redis; `pnpm dev` runs web, 
 - Config: single Zod-validated env schema; app refuses to start on invalid config.
 - Security headers: Helmet; CORS restricted to the web origin with credentials.
 - Auth: `JwtAuthGuard` is global (default deny, `@Public()` opts out). `RolesGuard` enforces `@Roles()` when a route declares it. The refresh cookie is `httpOnly`, `sameSite=lax`, path `/api/v1/auth` (ADR-0010, ADR-0017).
+
+## 9. Chat stream contract (P5)
+
+Routes (all authenticated; a user only sees their own threads, others are 404):
+
+| Method | Path                                | Notes                                                               |
+| ------ | ----------------------------------- | ------------------------------------------------------------------- |
+| GET    | `/api/v1/chat/threads`              | Own threads, newest first, with `lastMessageAt` and dataset name    |
+| POST   | `/api/v1/chat/threads`              | Binds to the caller's active READY dataset (409 if none); `title?`  |
+| GET    | `/api/v1/chat/threads/:id`          | Thread plus ordered messages with `parts`                           |
+| PATCH  | `/api/v1/chat/threads/:id`          | Rename                                                              |
+| DELETE | `/api/v1/chat/threads/:id`          | Hard delete; messages cascade; audit rows keep a null `messageId`   |
+| POST   | `/api/v1/chat/threads/:id/messages` | Body `{ content }`; response `text/event-stream` (`@RawResponse()`) |
+
+Server-sent events (`event:` name, `data:` JSON validated by `chatStreamEventSchema` in `packages/shared`):
+
+| Event           | Payload                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| `message_start` | `{ messageId, threadId }`                                                                |
+| `text_delta`    | `{ delta }`                                                                              |
+| `tool_call`     | `{ callId, toolName, args }`                                                             |
+| `tool_result`   | `{ callId, toolName, status: OK \| INVALID_ARGS \| ERROR, result?: ToolResult, error? }` |
+| `chart`         | `{ callId, spec: ChartSpec }` (data is the referenced tool result)                       |
+| `computed_by`   | `{ calls: [{ callId, toolName, args, rowCount, durationMs, status }] }`                  |
+| `message_end`   | `{ messageId, usage: { promptTokens, completionTokens, model }, finishReason }`          |
+| `error`         | `{ code, message }` with codes `AI_PROVIDER_ERROR`, `AI_TIMEOUT`, `AI_TOOL_LIMIT`        |
+
+`finishReason` is `stop`, `length`, `tool_limit`, `refused`, or `error`.
+
+Persistence: the USER row is written first, then an empty ASSISTANT row (its id is the `messageId` on audit rows), then the ASSISTANT row is updated with `content` (final narrative) and `parts` (ordered array of `text`, `tool_call`, `tool_result`, `chart`, `computed_by`). Tool calls and results are not stored as `TOOL`-role rows in v1; that enum value stays reserved. History sent to the model is the last 20 USER/ASSISTANT messages, text parts only.
+
+Message parts and the stream events share payload schemas so the web renders a live stream and a reloaded thread with the same components.

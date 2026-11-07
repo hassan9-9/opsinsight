@@ -4,21 +4,29 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 ## Phase status
 
-| Phase | Branch                             | Status      | Notes                                                  |
-| ----- | ---------------------------------- | ----------- | ------------------------------------------------------ |
-| P0    | `feature/project-foundation`       | In review   | Scaffold complete; awaiting review, commit, first push |
-| P1    | `feature/prisma-schema-and-seed`   | In review   | Schema, migration, demo seed                           |
-| P2    | `feature/authentication`           | In review   | Login, refresh rotation, users, guards                 |
-| P3    | `feature/datasets-and-csv-ingest`  | In review   | Datasets, CSV ingest, active dataset                   |
-| P4    | `feature/analytical-tools`         | In review   | Allowlisted tools, SQL builders, audit, debug endpoint |
-| P5    | `feature/chat-and-ai`              | Not started | Prompt still an outline                                |
-| P6    | `feature/reports-and-jobs`         | Not started | Prompt still an outline                                |
-| P7a   | `feature/web-foundation`           | Not started | Prompt still an outline                                |
-| P7b   | `feature/web-data-and-ask`         | Not started | Prompt still an outline                                |
-| P7c   | `feature/web-reports-and-activity` | Not started | Prompt still an outline                                |
-| P8a   | `chore/infra-terraform`            | Not started | Prompt still an outline                                |
-| P8b   | `ci/gitlab-pipeline`               | Not started | Prompt still an outline                                |
-| P9    | `docs/v1-release`                  | Not started | Prompt still an outline                                |
+| Phase | Branch                             | Status      | Notes                                                |
+| ----- | ---------------------------------- | ----------- | ---------------------------------------------------- |
+| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)                      |
+| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)                      |
+| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)                      |
+| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)                      |
+| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)                      |
+| P5    | `feature/chat-and-ai`              | Next        | Prompt fixed 2026-11-07; see phases-and-prompts.md   |
+| P6    | `feature/reports-and-jobs`         | Not started | Prompt fixed; depends on P5 `AiService.generateText` |
+| P7a   | `feature/web-foundation`           | Not started | Prompt fixed                                         |
+| P7b   | `feature/web-data-and-ask`         | Not started | Prompt still an outline                              |
+| P7c   | `feature/web-reports-and-activity` | Not started | Prompt still an outline                              |
+| P8a   | `chore/infra-terraform`            | Not started | Prompt still an outline                              |
+| P8b   | `ci/gitlab-pipeline`               | Not started | Prompt still an outline                              |
+| P9    | `docs/v1-release`                  | Not started | Prompt still an outline                              |
+
+## Checkpoint 2026-11-07 (after P4)
+
+- `develop` carries P0 to P4 (10 commits, merged through GitLab merge requests). `main` is behind `develop`; no `v*` tag yet.
+- Test counts at P4: API unit 75, shared 11, web as of P0. Tool SQL integration tests exist behind `RUN_TOOL_INTEGRATION=1`.
+- Known local quirks: Postgres on host port 5434 (committed defaults stay 5432); API on 4001 when the EIH container holds 4000.
+- Docs re-baselined for the next phases: P5, P6, P7a prompts are fixed; `docs/architecture.md` sections 3, 5.1, 6, and the new 9 (chat stream contract) describe what P5 must build.
+- Carried-over backlog (v1.1 unless pulled in): Redis-backed login throttle, FR-AUTH-6, un-archive dataset, CSV formula neutralization on export, `ImportRun` left `RUNNING` after a hard kill, integration tests in CI with a seeded database.
 
 ## P0: Project foundation
 
