@@ -34,6 +34,11 @@ export const envSchema = z.object({
   // CSV upload. 50 MB matches NFR-SEC-6. Batch size matches the seed insert batches.
   UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(200).default(50),
   IMPORT_BATCH_SIZE: z.coerce.number().int().min(1).max(20_000).default(5_000),
+
+  // Analytical tools. Row caps match NFR-SEC-4. Timeout is per sandbox query.
+  TOOL_ROW_LIMIT_DEFAULT: z.coerce.number().int().min(1).max(500).default(50),
+  TOOL_ROW_LIMIT_MAX: z.coerce.number().int().min(1).max(1_000).default(200),
+  TOOL_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -10,7 +10,7 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | P1    | `feature/prisma-schema-and-seed`   | In review   | Schema, migration, demo seed                           |
 | P2    | `feature/authentication`           | In review   | Login, refresh rotation, users, guards                 |
 | P3    | `feature/datasets-and-csv-ingest`  | In review   | Datasets, CSV ingest, active dataset                   |
-| P4    | `feature/analytical-tools`         | Not started |                                                        |
+| P4    | `feature/analytical-tools`         | In review   | Allowlisted tools, SQL builders, audit, debug endpoint |
 | P5    | `feature/chat-and-ai`              | Not started | Prompt still an outline                                |
 | P6    | `feature/reports-and-jobs`         | Not started | Prompt still an outline                                |
 | P7a   | `feature/web-foundation`           | Not started | Prompt still an outline                                |
@@ -130,3 +130,29 @@ ADR-0018 (`csv-parse`, the READY rule, active-dataset column, import error colum
 - CSV formula neutralization applies to later exports (NFR-SEC-6), not to values stored from an upload.
 - A crashed import that is killed mid-transaction can leave the `ImportRun` in `RUNNING` until another import is recorded. The fact rows roll back with the transaction.
 - Importing extra rows into the seeded demo dataset is allowed and will change its counts. Delete of that dataset stays refused.
+
+## P4: Analytical tools
+
+### What shipped
+
+- `tools` module with a `ToolRegistry` and seven allowlisted tools: `describeDataset`, `salesSummary`, `topSellers`, `revenueByCategory`, `productTrend`, `decliningProducts`, `lowStock`. Each tool has a Zod args schema, a model-facing description, and an `execute` method. Period presets resolve against the dataset `dateTo` (ADR-0019).
+- SQL builders emit `Prisma.sql` tagged templates, always filtered by `datasetId`, with a `LIMIT` and a per-query `statement_timeout`. Results use `{ columns, rows, meta }` with a row cap and `meta.truncated`.
+- `ToolsService.execute` validates args, runs the tool, and writes `ToolCallAudit` through a new `audit` module for `INVALID_ARGS`, `OK`, and `ERROR`.
+- Debug endpoint `POST /api/v1/tools/:name/execute` (ADMIN, refused in production) runs a tool against the caller's active READY dataset.
+- Unit tests for period presets, SQL builders, executor audit outcomes, and truncation. Integration test via `pnpm --filter @opsinsight/api test:integration` with `RUN_TOOL_INTEGRATION=1` runs the five reference questions as tool SQL against the seeded demo dataset (excluded from the default `pnpm test` suite).
+- `docs/tools.md` lists each tool, arguments, and an example result shape.
+
+### Manual verification performed
+
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm --filter @opsinsight/api build` pass. API unit tests: 75. Shared tests: 11.
+- Seeded integration is `pnpm --filter @opsinsight/api test:integration` with `RUN_TOOL_INTEGRATION=1`. It needs Docker Postgres on the local `DATABASE_URL` port. Docker Desktop was stopped in this session, so that run was not completed here.
+
+### Decisions recorded
+
+ADR-0019 (period presets against `dateTo`, `Prisma.sql` + statement timeout, audit through `AuditService`).
+
+### Open items
+
+- LLM tool-calling loop and `LlmCallAudit` belong to P5.
+- Free-form `runReadOnlySql` stays deferred (ADR-0009).
+- Integration tests are skipped in CI unless `RUN_TOOL_INTEGRATION=1` and a seeded database are present.

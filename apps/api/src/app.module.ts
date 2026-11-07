@@ -9,9 +9,11 @@ import { RolesGuard } from "./common/guards/roles.guard";
 import { EnvelopeInterceptor } from "./common/interceptors/envelope.interceptor";
 import { AppConfigModule } from "./config/config.module";
 import { AppConfigService } from "./config/config.service";
+import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { DatasetsModule } from "./modules/datasets/datasets.module";
 import { HealthModule } from "./modules/health/health.module";
+import { ToolsModule } from "./modules/tools/tools.module";
 import { UsersModule } from "./modules/users/users.module";
 import { PrismaModule } from "./prisma/prisma.module";
 
@@ -45,6 +47,8 @@ import { PrismaModule } from "./prisma/prisma.module";
     AuthModule,
     UsersModule,
     DatasetsModule,
+    AuditModule,
+    ToolsModule,
     HealthModule,
   ],
   providers: [

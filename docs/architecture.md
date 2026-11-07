@@ -297,8 +297,9 @@ Upload (multipart, size-limited) -> stream-parse CSV -> validate each row with Z
 - Provider abstraction: Vercel AI SDK core (`ai` + provider package) inside NestJS. Reason: typed tools with Zod schemas (continuity with the rest of the stack), streaming and tool-call loop handled, provider swap by config. Frontend uses the matching React hook against the Nest SSE endpoint. Alternative (raw OpenAI SDK) recorded in ADR.
 - Prompting: a system prompt that states the dataset scope (from `describeDataset`), the rules (only use tools, state period and store scope, refuse forecasting), and the output format (narrative, optional chart spec). Few-shot examples for the reference questions.
 - Tool loop guard: max 4 tool calls per question; max tokens per request; per-user daily request cap enforced in Redis.
-- Result shaping: tools return `{ columns, rows (capped), meta { period, storeScope, rowCount, truncated } }`. The narrative is generated from these; the UI renders tables from the raw tool output, not from the model text, so numbers in tables are never "hallucinated".
-- Evaluation: the seven reference questions in `use-cases.md` become a script in Phase 5 that runs them against the demo dataset and compares tool selection and key numbers.
+- Result shaping: tools return `{ columns, rows (capped), meta { period, storeScope, rowCount, truncated, durationMs } }`. The narrative is generated from these; the UI renders tables from the raw tool output, not from the model text, so numbers in tables are never "hallucinated".
+- Period presets resolve against the dataset `dateTo` (ADR-0019). SQL is `Prisma.sql` + `$queryRaw` with a per-query statement timeout and a hard `datasetId` filter.
+- Evaluation: the seven reference questions in `use-cases.md` become a script in Phase 5 that runs them against the demo dataset and compares tool selection and key numbers. P4 covers the five tool-backed questions as SQL integration tests.
 
 ## 7. Deployment view (proposed; decision in `decisions.md` ADR-0006 and ADR-0007)
 

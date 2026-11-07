@@ -134,6 +134,16 @@ Any signed-in user can list datasets, open a detail (latest import per file type
 
 CSV templates are `GET /api/v1/datasets/templates/{PRODUCTS|STORES|SALES|INVENTORY}`. Import with `POST /api/v1/datasets/:id/imports?fileType=PRODUCTS` and a multipart field named `file`. Products and stores must exist before sales or inventory. A dataset becomes `READY` when it has products, stores, and at least one sales line. Inventory is optional. Column definitions are in [`docs/csv-templates.md`](docs/csv-templates.md).
 
+## Analytical tools
+
+Seven allowlisted tools query the sandbox schema only: `describeDataset`, `salesSummary`,
+`topSellers`, `revenueByCategory`, `productTrend`, `decliningProducts`, and `lowStock`. Arguments
+are Zod-validated; every query is filtered by the server `datasetId` and capped. Period presets
+resolve against the dataset's `dateTo`. See [`docs/tools.md`](docs/tools.md).
+
+In non-production, an ADMIN can `POST /api/v1/tools/:name/execute` with `{ "args": { ... } }` against
+their active READY dataset (no LLM). Tool calls are written to `ToolCallAudit`.
+
 ## Scripts
 
 Root (run across the workspace):
@@ -170,17 +180,18 @@ Every API variable is validated at startup by `apps/api/src/config/env.schema.ts
 refuses to boot on missing or invalid values. See `apps/api/.env.example` for the full list and
 defaults. Never commit `.env` files; only `.env.example` files are tracked.
 
-| Variable                                                            | Purpose                                                 |
-| ------------------------------------------------------------------- | ------------------------------------------------------- |
-| `PORT`, `NODE_ENV`                                                  | API port and mode (`development`, `test`, `production`) |
-| `LOG_LEVEL`, `LOG_PRETTY`                                           | Pino level; pretty output in development only           |
-| `CORS_ORIGIN`                                                       | Browser origin allowed with credentials                 |
-| `DATABASE_URL`, `DIRECT_URL`                                        | Postgres runtime (pooled) and migration URLs            |
-| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`                           | Demo admin for `pnpm db:seed` only (bcrypt at rest)     |
-| `REDIS_URL`                                                         | Redis for BullMQ, rate limits, cache                    |
-| `JWT_SECRET`, `JWT_ACCESS_TTL`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE` | Access JWT, refresh-cookie lifetime, Secure cookie flag |
-| `UPLOAD_MAX_MB`, `IMPORT_BATCH_SIZE`                                | CSV upload limit (default 50 MB) and insert batch size  |
-| `API_URL` (web, server-side)                                        | Where Next.js proxies `/api/*`                          |
+| Variable                                                                    | Purpose                                                 |
+| --------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `PORT`, `NODE_ENV`                                                          | API port and mode (`development`, `test`, `production`) |
+| `LOG_LEVEL`, `LOG_PRETTY`                                                   | Pino level; pretty output in development only           |
+| `CORS_ORIGIN`                                                               | Browser origin allowed with credentials                 |
+| `DATABASE_URL`, `DIRECT_URL`                                                | Postgres runtime (pooled) and migration URLs            |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`                                   | Demo admin for `pnpm db:seed` only (bcrypt at rest)     |
+| `REDIS_URL`                                                                 | Redis for BullMQ, rate limits, cache                    |
+| `JWT_SECRET`, `JWT_ACCESS_TTL`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE`         | Access JWT, refresh-cookie lifetime, Secure cookie flag |
+| `UPLOAD_MAX_MB`, `IMPORT_BATCH_SIZE`                                        | CSV upload limit (default 50 MB) and insert batch size  |
+| `TOOL_ROW_LIMIT_DEFAULT`, `TOOL_ROW_LIMIT_MAX`, `TOOL_STATEMENT_TIMEOUT_MS` | Analytical tool row caps and per-query timeout          |
+| `API_URL` (web, server-side)                                                | Where Next.js proxies `/api/*`                          |
 
 ## Development workflow
 
@@ -201,6 +212,7 @@ decisions are ADRs in [`docs/decisions.md`](docs/decisions.md). Full rules:
 | [`docs/phases-and-prompts.md`](docs/phases-and-prompts.md) | Phase plan and prompts                                       |
 | [`docs/progress.md`](docs/progress.md)                     | What shipped per phase, open items                           |
 | [`docs/csv-templates.md`](docs/csv-templates.md)           | CSV column definitions for dataset import                    |
+| [`docs/tools.md`](docs/tools.md)                           | Allowlisted analytical tools and argument shapes             |
 
 ## License
 
