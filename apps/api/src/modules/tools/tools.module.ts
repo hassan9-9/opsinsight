@@ -29,6 +29,6 @@ import { ToolsService } from "./tools.service";
     ToolRegistry,
     ToolsService,
   ],
-  exports: [ToolsService, ToolRegistry],
+  exports: [ToolsService, ToolRegistry, DescribeDatasetTool],
 })
 export class ToolsModule {}

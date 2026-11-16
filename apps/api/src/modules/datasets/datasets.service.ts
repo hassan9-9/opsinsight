@@ -4,13 +4,17 @@ import type { DatasetDetail, DatasetSummary } from "@opsinsight/shared";
 import { AppException } from "../../common/errors/app.exception";
 import { formatDbDate } from "../../common/dates";
 import { PrismaService } from "../../prisma/prisma.service";
+import { DescribeDatasetCache } from "../../redis/describe-dataset.cache";
 import { decimalText, toDatasetSummary, toImportRun } from "./present";
 
 const FILE_TYPES = ["PRODUCTS", "STORES", "SALES", "INVENTORY"] as const;
 
 @Injectable()
 export class DatasetsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly describeCache: DescribeDatasetCache,
+  ) {}
 
   async list(): Promise<DatasetSummary[]> {
     const rows = await this.prisma.dataset.findMany({
@@ -123,6 +127,7 @@ export class DatasetsService {
       },
       { timeout: 180_000 },
     );
+    await this.describeCache.invalidate(id);
     return { deleted: true };
   }
 

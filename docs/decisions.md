@@ -252,3 +252,46 @@ Decision:
 - `POST /tools/:name/execute` is ADMIN-only and refused in production. It uses the caller's active READY dataset so tools can be exercised without an LLM.
 
 Reason: Presets anchored to `dateTo` match the phase prompt and avoid "empty last month" on a frozen demo year. `Prisma.sql` keeps parameters bound and the SQL reviewable in unit tests via `sql` / `values`, without introducing a query builder. A dedicated audit module keeps the write path ready for `LlmCallAudit` in P5 without letting tools touch Prisma audit tables directly.
+
+## ADR-0020 Vercel AI SDK v7 tool loop (`stopWhen` + `stepCountIs` + `tool`)
+
+Status: Accepted (P5)
+
+Decision: Chat and narrative generation use the Vercel AI SDK core package `ai@7.0.164` with `@ai-sdk/openai@4.0.110` (or `@ai-sdk/openai-compatible@3.0.86` when `AI_BASE_URL` / `AI_PROVIDER=openai-compatible` is set). The tool-calling loop is `streamText({ tools, stopWhen: stepCountIs(AI_MAX_TOOL_CALLS + 1), maxOutputTokens, abortSignal })`. Allowlisted tools are registered with `tool({ description, inputSchema, execute })` where `inputSchema` is the existing Zod args schema from `ToolRegistry`. Unit tests use `MockLanguageModelV3` and `convertArrayToReadableStream` from `ai/test`.
+
+Reason: ADR-0008 committed to the Vercel AI SDK for provider portability. Between majors the stop API moved from `maxSteps` to `stopWhen` / `stepCountIs`, and tool schemas moved from `parameters` to `inputSchema`. Recording the exact majors and API surface here avoids guessing when the next upgrade lands.
+
+## ADR-0021 Project-owned SSE chat stream contract
+
+Status: Accepted (P5)
+
+Decision: `POST /chat/threads/:id/messages` streams Server-Sent Events whose `event` names and JSON payloads are owned by OpsInsight (`chatStreamEventSchema` in `packages/shared`): `message_start`, `text_delta`, `tool_call`, `tool_result`, `chart`, `computed_by`, `message_end`, `error`. The API does not expose the AI SDK UI message stream / data stream protocol to the web.
+
+Reason: Tables and charts must render from allowlisted tool output, not from model markdown. Keeping a project-owned contract decouples the Next.js client from AI SDK major upgrades and lets ASSISTANT `parts` reuse the same shapes for live streaming and thread reload.
+
+## ADR-0022 LlmCallAudit granularity and ASSISTANT parts (no TOOL role rows)
+
+Status: Accepted (P5)
+
+Decision:
+
+- Exactly one `LlmCallAudit` row is written per `AiService.streamAnswer` (or `generateText`) call, with prompt/completion tokens aggregated across steps, model name, duration, `costEstimate` from `AI_INPUT_COST_PER_MTOK` / `AI_OUTPUT_COST_PER_MTOK`, status `OK` or `ERROR`, `correlationId`, and `messageId` (or later `reportId`).
+- Tool calls and results for a turn are stored inside the ASSISTANT message `parts` JSON (`tool_call`, `tool_result`, `chart`, `computed_by`, `text`). The Prisma `ChatRole.TOOL` enum value stays reserved and is not used for persistence in v1.
+
+Reason: One LLM audit row per user question keeps cost and volume readable without one row per multi-step generation. Embedding tool evidence in ASSISTANT parts keeps a single timeline for the UI and avoids inventing TOOL-role history that the model should not be resent on later turns (history is last-20 text only).
+
+## ADR-0023 ASSISTANT-row-first persistence for chat messages
+
+Status: Accepted (P5)
+
+Decision: On `POST .../messages`, after the daily budget check, the API inserts the USER message, then inserts an ASSISTANT message with empty `content` / `parts` to obtain `messageId` before any tool or LLM work. `ToolCallAudit` and `LlmCallAudit` reference that id. When the stream finishes (or the client aborts / the provider errors), the ASSISTANT row is updated with the final narrative and ordered parts. On abort, a final text part records the disconnect.
+
+Reason: Audit foreign keys need a stable `messageId` while tools run. Creating the ASSISTANT row first avoids orphaned audit rows and matches the sequence in `docs/architecture.md` §5.1.
+
+## ADR-0024 Shared RedisModule and daily AI cap keys
+
+Status: Accepted (P5)
+
+Decision: `apps/api/src/redis/RedisModule` is `@Global()` and exports one shared `ioredis` client (`REDIS_CLIENT`) created from `REDIS_URL` with `lazyConnect`, a bounded `retryStrategy`, `enableOfflineQueue: false`, and `quit()` on module destroy. `HealthService` uses that client (still 2 s timeouts and sanitized reasons; readiness is `degraded` when Redis is down). The per-user daily AI request counter is Redis key `ai:daily:{userId}:{YYYY-MM-DD}` (UTC day): `INCR` then `EXPIRE` to end of that UTC day. Exceeding `AI_DAILY_REQUEST_CAP` returns HTTP 429 with code `AI_DAILY_CAP_EXCEEDED` and `details.resetAt`. `DescribeDatasetCache` uses `ai:describe:{datasetId}` with a 10-minute TTL.
+
+Reason: A single client avoids competing reconnect loops between health and budget/cache. UTC day keys are simple to reason about and match the phase prompt. Health must not crash the process when Redis is unavailable.

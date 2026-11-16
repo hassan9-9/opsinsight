@@ -1,8 +1,9 @@
 # Analytical tools
 
-Allowlisted, parameterized tools the API (and later the LLM) may call. Every tool is scoped to a
-`datasetId` from the server context. Named period presets resolve against the dataset's `dateTo`,
-never against today's date (ADR-0019).
+Allowlisted, parameterized tools the API and the chat LLM may call. Every tool is scoped to a
+`datasetId` from the server context (the model never chooses it). Named period presets resolve
+against the dataset's `dateTo`, never against today's date (ADR-0019). Chat tool execution goes
+through `AiToolAdapter` → `ToolsService.execute` with `source: "chat"` and writes `ToolCallAudit`.
 
 Debug (ADMIN, non-production): `POST /api/v1/tools/:name/execute` with `{ "args": { ... } }` against
 the signed-in user's active READY dataset.

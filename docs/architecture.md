@@ -42,7 +42,7 @@ flowchart TB
 
 ## 3. NestJS module map
 
-Status markers: (done) exists on `develop` after P4; (P5), (P6), (P7c) planned.
+Status markers: (done) exists after P5 on `feature/chat-and-ai`; (P6), (P7c) planned.
 
 ```text
 src/
@@ -53,24 +53,25 @@ src/
                                        decorators: CurrentUser, Public, Roles, RawResponse (skip envelope: CSV download, SSE, Markdown download)
   config/                       (done) env.schema.ts (single Zod schema, fail fast), AppConfigService
   prisma/                       (done) PrismaModule, PrismaService (adapter-pg, pooled URL)
-  redis/                        (P5) RedisModule: one shared ioredis client; health, cache, budget guard, throttling use it
+  redis/                        (done) RedisModule: one shared ioredis client (lazyConnect, bounded retry, quit on destroy);
+                                       DescribeDatasetCache (10 min TTL, invalidate on ingest/delete)
   modules/
-    health/                     (done) /health, /health/ready (Postgres via Prisma, Redis PING; P6 adds reports queue counts)
-    auth/                       (done) login, refresh rotation, logout, me; password.ts, refresh-token.ts
+    health/                     (done) /health, /health/ready (Postgres via Prisma, Redis PING via shared client; P6 adds reports queue counts)
+    auth/                       (done) login, refresh rotation, logout, me; password.ts, refresh-token.ts; ThrottlerModule hosts default + chat limits
     users/                      (done) admin user management, last-admin protection
-    datasets/                   (done) list, detail with samples, create, rename, archive, delete, activate, active
-    ingest/                     (done) csv-stream, csv-rows (Zod per file type), references, batch, rejections, csv-template
+    datasets/                   (done) list, detail with samples, create, rename, archive, delete, activate, active; invalidates describe cache on delete
+    ingest/                     (done) csv-stream, csv-rows (Zod per file type), references, batch, rejections, csv-template; invalidates describe cache after success
     tools/                      (done) tool.types (AnalyticalTool, ToolContext), tool.registry (7 tools), tools.service (validate, run, audit),
                                        period.ts (presets vs dateTo), result.ts (row cap), sql/ (builders, fragments, query-runner with statement_timeout),
                                        tools/*.tool.ts, tools.controller (ADMIN debug, non-prod)
-    audit/                      (done) AuditService.recordToolCall; (P5) recordLlmCall; (P7c) read API + daily usage
-    ai/                         (P5) AiToolAdapter (registry -> SDK tools, delegates to ToolsService), PromptBuilder (+ describeDataset cache),
-                                     BudgetGuard (daily cap, tool-call limit, tokens, timeout), ChartMapper (server-side ChartSpec),
-                                     AiService.streamAnswer (chat) and generateText (reports)
-    chat/                       (P5) threads CRUD, POST messages as SSE, persistence of USER/ASSISTANT rows with parts
+    audit/                      (done) AuditService.recordToolCall + recordLlmCall; (P7c) read API + daily usage
+    ai/                         (done) AiToolAdapter (registry -> SDK tools via `tool({ inputSchema, execute })`, delegates to ToolsService),
+                                       PromptBuilder (+ DescribeDatasetCache), BudgetGuard (daily Redis cap, tool-call limit, tokens, timeout),
+                                       ChartMapper (server-side ChartSpec), AiService.streamAnswer / generateText, project SSE encoder
+    chat/                       (done) threads CRUD, POST messages as SSE (@RawResponse), USER then empty ASSISTANT persistence with parts
     reports/                    (P6) producer (POST/GET/download/retry), BullMQ processor, KPI assembly, Markdown template
   seed/                         (done) demo catalog, patterns, run.ts
-  eval/                         (P5) reference-questions.ts + eval runner (not part of vitest or CI)
+  eval/                         (done) reference-questions.ts + eval:questions runner (not part of vitest or CI)
 ```
 
 Dependency rules:

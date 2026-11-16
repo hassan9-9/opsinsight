@@ -9,13 +9,16 @@ import { RolesGuard } from "./common/guards/roles.guard";
 import { EnvelopeInterceptor } from "./common/interceptors/envelope.interceptor";
 import { AppConfigModule } from "./config/config.module";
 import { AppConfigService } from "./config/config.service";
+import { AiModule } from "./modules/ai/ai.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
+import { ChatModule } from "./modules/chat/chat.module";
 import { DatasetsModule } from "./modules/datasets/datasets.module";
 import { HealthModule } from "./modules/health/health.module";
 import { ToolsModule } from "./modules/tools/tools.module";
 import { UsersModule } from "./modules/users/users.module";
 import { PrismaModule } from "./prisma/prisma.module";
+import { RedisModule } from "./redis/redis.module";
 
 @Module({
   imports: [
@@ -44,11 +47,14 @@ import { PrismaModule } from "./prisma/prisma.module";
       }),
     }),
     PrismaModule,
+    RedisModule,
     AuthModule,
     UsersModule,
     DatasetsModule,
     AuditModule,
     ToolsModule,
+    AiModule,
+    ChatModule,
     HealthModule,
   ],
   providers: [

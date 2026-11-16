@@ -15,8 +15,18 @@ import { AuthService } from "./auth.service";
         signOptions: { expiresIn: accessTtlSeconds(config.get("JWT_ACCESS_TTL")) },
       }),
     }),
-    ThrottlerModule.forRoot({
-      throttlers: [{ name: "default", ttl: 60_000, limit: 10 }],
+    ThrottlerModule.forRootAsync({
+      inject: [AppConfigService],
+      useFactory: (config: AppConfigService) => ({
+        throttlers: [
+          { name: "default", ttl: 60_000, limit: 10 },
+          {
+            name: "chat",
+            ttl: 60_000,
+            limit: config.get("CHAT_RATE_LIMIT_PER_MINUTE"),
+          },
+        ],
+      }),
     }),
   ],
   controllers: [AuthController],
