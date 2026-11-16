@@ -9,7 +9,7 @@ OpsInsight complements the [Enterprise Integration Hub](https://github.com/hassa
 which owns live SQL Server connectivity. OpsInsight owns the question layer. The two do not share
 a database; an EIH connector is a post-v1 item.
 
-Status: **Phase P0 (project foundation)**. See [`docs/progress.md`](docs/progress.md).
+Status: **Phase P5 (chat and AI) on `feature/chat-and-ai`**. See [`docs/progress.md`](docs/progress.md).
 
 ## Tech stack
 
@@ -180,18 +180,31 @@ Every API variable is validated at startup by `apps/api/src/config/env.schema.ts
 refuses to boot on missing or invalid values. See `apps/api/.env.example` for the full list and
 defaults. Never commit `.env` files; only `.env.example` files are tracked.
 
-| Variable                                                                    | Purpose                                                 |
-| --------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `PORT`, `NODE_ENV`                                                          | API port and mode (`development`, `test`, `production`) |
-| `LOG_LEVEL`, `LOG_PRETTY`                                                   | Pino level; pretty output in development only           |
-| `CORS_ORIGIN`                                                               | Browser origin allowed with credentials                 |
-| `DATABASE_URL`, `DIRECT_URL`                                                | Postgres runtime (pooled) and migration URLs            |
-| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`                                   | Demo admin for `pnpm db:seed` only (bcrypt at rest)     |
-| `REDIS_URL`                                                                 | Redis for BullMQ, rate limits, cache                    |
-| `JWT_SECRET`, `JWT_ACCESS_TTL`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE`         | Access JWT, refresh-cookie lifetime, Secure cookie flag |
-| `UPLOAD_MAX_MB`, `IMPORT_BATCH_SIZE`                                        | CSV upload limit (default 50 MB) and insert batch size  |
-| `TOOL_ROW_LIMIT_DEFAULT`, `TOOL_ROW_LIMIT_MAX`, `TOOL_STATEMENT_TIMEOUT_MS` | Analytical tool row caps and per-query timeout          |
-| `API_URL` (web, server-side)                                                | Where Next.js proxies `/api/*`                          |
+| Variable                                                                    | Purpose                                                                     |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `PORT`, `NODE_ENV`                                                          | API port and mode (`development`, `test`, `production`)                     |
+| `LOG_LEVEL`, `LOG_PRETTY`                                                   | Pino level; pretty output in development only                               |
+| `CORS_ORIGIN`                                                               | Browser origin allowed with credentials                                     |
+| `DATABASE_URL`, `DIRECT_URL`                                                | Postgres runtime (pooled) and migration URLs                                |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`                                   | Demo admin for `pnpm db:seed` only (bcrypt at rest)                         |
+| `REDIS_URL`                                                                 | Redis for BullMQ, rate limits, cache                                        |
+| `JWT_SECRET`, `JWT_ACCESS_TTL`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE`         | Access JWT, refresh-cookie lifetime, Secure cookie flag                     |
+| `UPLOAD_MAX_MB`, `IMPORT_BATCH_SIZE`                                        | CSV upload limit (default 50 MB) and insert batch size                      |
+| `TOOL_ROW_LIMIT_DEFAULT`, `TOOL_ROW_LIMIT_MAX`, `TOOL_STATEMENT_TIMEOUT_MS` | Analytical tool row caps and per-query timeout                              |
+| `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL`                      | LLM provider (`openai` or `openai-compatible`); key optional in development |
+| `AI_MAX_TOOL_CALLS`, `AI_MAX_OUTPUT_TOKENS`, `AI_REQUEST_TIMEOUT_MS`        | Per-question tool/token/timeout budgets                                     |
+| `AI_DAILY_REQUEST_CAP`, `AI_INPUT_COST_PER_MTOK`, `AI_OUTPUT_COST_PER_MTOK` | Daily Redis cap and cost estimate inputs                                    |
+| `CHAT_RATE_LIMIT_PER_MINUTE`                                                | Per-user in-memory throttle on the SSE message route                        |
+| `API_URL` (web, server-side)                                                | Where Next.js proxies `/api/*`                                              |
+
+### Chat eval (local, needs a provider key)
+
+```bash
+# apps/api/.env must include AI_API_KEY and a seeded demo dataset
+pnpm --filter @opsinsight/api eval:questions
+```
+
+This is excluded from vitest and CI. It prints tools, row counts, finishReason, answer preview, tokens, and cost for the seven reference questions in `docs/use-cases.md`.
 
 ## Development workflow
 

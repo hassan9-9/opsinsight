@@ -16,9 +16,22 @@ export type ToolCallAuditInput = {
   reportId?: string | null;
 };
 
+export type LlmCallAuditInput = {
+  userId: string;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  durationMs: number;
+  costEstimate: number;
+  status: "OK" | "ERROR";
+  correlationId: string;
+  messageId?: string | null;
+  reportId?: string | null;
+};
+
 /**
- * Writes tool-call audit rows. LlmCallAudit arrives in P5. Callers never write ToolCallAudit
- * through Prisma directly.
+ * Writes tool-call and LLM-call audit rows. Callers never write these tables through Prisma
+ * directly.
  */
 @Injectable()
 export class AuditService {
@@ -35,6 +48,23 @@ export class AuditService {
         durationMs: input.durationMs,
         status: input.status,
         error: input.error ?? null,
+        correlationId: input.correlationId,
+        messageId: input.messageId ?? null,
+        reportId: input.reportId ?? null,
+      },
+    });
+  }
+
+  async recordLlmCall(input: LlmCallAuditInput): Promise<void> {
+    await this.prisma.llmCallAudit.create({
+      data: {
+        userId: input.userId,
+        model: input.model,
+        promptTokens: input.promptTokens,
+        completionTokens: input.completionTokens,
+        durationMs: input.durationMs,
+        costEstimate: input.costEstimate,
+        status: input.status,
         correlationId: input.correlationId,
         messageId: input.messageId ?? null,
         reportId: input.reportId ?? null,

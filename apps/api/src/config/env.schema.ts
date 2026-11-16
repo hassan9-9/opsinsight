@@ -39,6 +39,19 @@ export const envSchema = z.object({
   TOOL_ROW_LIMIT_DEFAULT: z.coerce.number().int().min(1).max(500).default(50),
   TOOL_ROW_LIMIT_MAX: z.coerce.number().int().min(1).max(1_000).default(200),
   TOOL_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
+
+  // LLM / chat (P5). AI_API_KEY is optional in development/test; required in production.
+  AI_PROVIDER: z.enum(["openai", "openai-compatible"]).default("openai"),
+  AI_MODEL: z.string().min(1).default("gpt-4o-mini"),
+  AI_API_KEY: z.string().min(1).optional(),
+  AI_BASE_URL: z.string().url().optional(),
+  AI_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(20).default(4),
+  AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(8_000).default(800),
+  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(300_000).default(30_000),
+  AI_DAILY_REQUEST_CAP: z.coerce.number().int().min(1).max(100_000).default(200),
+  AI_INPUT_COST_PER_MTOK: z.coerce.number().min(0).default(0),
+  AI_OUTPUT_COST_PER_MTOK: z.coerce.number().min(0).default(0),
+  CHAT_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1_000).default(20),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -55,8 +68,12 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     );
     throw new Error(`Invalid environment configuration:\n${lines.join("\n")}`);
   }
-  return {
+  const env = {
     ...result.data,
     DIRECT_URL: result.data.DIRECT_URL ?? result.data.DATABASE_URL,
   };
+  if (env.NODE_ENV === "production" && !env.AI_API_KEY) {
+    throw new Error("Invalid environment configuration:\n  - AI_API_KEY: required in production");
+  }
+  return env;
 }

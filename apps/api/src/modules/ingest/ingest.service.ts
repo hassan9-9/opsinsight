@@ -7,6 +7,7 @@ import { AppException } from "../../common/errors/app.exception";
 import { AppConfigService } from "../../config/config.service";
 import type { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
+import { DescribeDatasetCache } from "../../redis/describe-dataset.cache";
 import { statusAfterImport } from "../datasets/ready";
 import { toDatasetSummary, toImportRun } from "../datasets/present";
 import { batch } from "./batch";
@@ -34,6 +35,7 @@ export class IngestService {
     private readonly prisma: PrismaService,
     private readonly config: AppConfigService,
     private readonly logger: Logger,
+    private readonly describeCache: DescribeDatasetCache,
   ) {}
 
   async importCsv(
@@ -57,24 +59,29 @@ export class IngestService {
     });
 
     try {
-      return await this.prisma.$transaction(
-        async (tx) => {
-          const outcome = await this.consume(tx, datasetId, fileType, filePath);
-          const updated = await this.refreshCounts(tx, datasetId);
-          const finished = await tx.importRun.update({
-            where: { id: run.id },
-            data: {
-              status: "SUCCEEDED",
-              accepted: outcome.accepted,
-              rejected: outcome.rejected,
-              rejectedSamples: outcome.samples,
-              finishedAt: new Date(),
-            },
-          });
-          return { importRun: toImportRun(finished), dataset: toDatasetSummary(updated) };
-        },
-        { timeout: IMPORT_TIMEOUT_MS },
-      );
+      return await this.prisma
+        .$transaction(
+          async (tx) => {
+            const outcome = await this.consume(tx, datasetId, fileType, filePath);
+            const updated = await this.refreshCounts(tx, datasetId);
+            const finished = await tx.importRun.update({
+              where: { id: run.id },
+              data: {
+                status: "SUCCEEDED",
+                accepted: outcome.accepted,
+                rejected: outcome.rejected,
+                rejectedSamples: outcome.samples,
+                finishedAt: new Date(),
+              },
+            });
+            return { importRun: toImportRun(finished), dataset: toDatasetSummary(updated) };
+          },
+          { timeout: IMPORT_TIMEOUT_MS },
+        )
+        .then(async (summary) => {
+          await this.describeCache.invalidate(datasetId);
+          return summary;
+        });
     } catch (error) {
       if (error instanceof HeaderMismatchError) {
         await this.finishFailed(run.id, error.message);

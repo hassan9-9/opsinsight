@@ -35,4 +35,21 @@ export class AppException extends HttpException {
   static validation(message: string, details?: unknown): AppException {
     return new AppException("VALIDATION_ERROR", message, HttpStatus.BAD_REQUEST, details);
   }
+
+  static aiNotConfigured(): AppException {
+    return new AppException(
+      "AI_NOT_CONFIGURED",
+      "AI provider is not configured. Set AI_API_KEY to enable chat.",
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+  }
+
+  static aiDailyCapExceeded(resetAt: string): AppException {
+    return new AppException(
+      "AI_DAILY_CAP_EXCEEDED",
+      "Daily AI request cap exceeded. Try again after resetAt.",
+      HttpStatus.TOO_MANY_REQUESTS,
+      { resetAt },
+    );
+  }
 }

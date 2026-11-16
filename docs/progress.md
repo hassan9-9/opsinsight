@@ -11,7 +11,7 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)                      |
 | P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)                      |
 | P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)                      |
-| P5    | `feature/chat-and-ai`              | Next        | Prompt fixed 2026-11-07; see phases-and-prompts.md   |
+| P5    | `feature/chat-and-ai`              | In review   | Chat + AI streaming; wait for owner review           |
 | P6    | `feature/reports-and-jobs`         | Not started | Prompt fixed; depends on P5 `AiService.generateText` |
 | P7a   | `feature/web-foundation`           | Not started | Prompt fixed                                         |
 | P7b   | `feature/web-data-and-ask`         | Not started | Prompt still an outline                              |
@@ -20,12 +20,11 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | P8b   | `ci/gitlab-pipeline`               | Not started | Prompt still an outline                              |
 | P9    | `docs/v1-release`                  | Not started | Prompt still an outline                              |
 
-## Checkpoint 2026-11-07 (after P4)
+## Checkpoint 2026-11-07 (after P5 implementation on branch)
 
-- `develop` carries P0 to P4 (10 commits, merged through GitLab merge requests). `main` is behind `develop`; no `v*` tag yet.
-- Test counts at P4: API unit 75, shared 11, web as of P0. Tool SQL integration tests exist behind `RUN_TOOL_INTEGRATION=1`.
+- `feature/chat-and-ai` adds RedisModule, shared chat contracts, `ai` + `chat` modules, eval script, and ADR-0020..0024. Merge to `develop` is owned by the reviewer.
+- Test counts at P5: API unit 103, shared 11. Tool SQL integration tests remain behind `RUN_TOOL_INTEGRATION=1`.
 - Known local quirks: Postgres on host port 5434 (committed defaults stay 5432); API on 4001 when the EIH container holds 4000.
-- Docs re-baselined for the next phases: P5, P6, P7a prompts are fixed; `docs/architecture.md` sections 3, 5.1, 6, and the new 9 (chat stream contract) describe what P5 must build.
 - Carried-over backlog (v1.1 unless pulled in): Redis-backed login throttle, FR-AUTH-6, un-archive dataset, CSV formula neutralization on export, `ImportRun` left `RUNNING` after a hard kill, integration tests in CI with a seeded database.
 
 ## P0: Project foundation
@@ -161,6 +160,34 @@ ADR-0019 (period presets against `dateTo`, `Prisma.sql` + statement timeout, aud
 
 ### Open items
 
-- LLM tool-calling loop and `LlmCallAudit` belong to P5.
 - Free-form `runReadOnlySql` stays deferred (ADR-0009).
 - Integration tests are skipped in CI unless `RUN_TOOL_INTEGRATION=1` and a seeded database are present.
+
+## P5: Chat and AI
+
+### What shipped
+
+- Shared Redis module (`apps/api/src/redis/`): one ioredis client, `DescribeDatasetCache`, health switched to the shared client.
+- Shared chat contracts in `packages/shared/src/chat.ts` (threads, message parts, `ChartSpec`, project-owned SSE events).
+- `ai` module: Vercel AI SDK `ai@7` + `@ai-sdk/openai` / `@ai-sdk/openai-compatible`, `AiToolAdapter`, `PromptBuilder`, `BudgetGuard`, `ChartMapper`, `AiService.streamAnswer` / `generateText`, `AuditService.recordLlmCall`.
+- `chat` module: thread CRUD (own threads only, 404 otherwise) and `POST /chat/threads/:id/messages` as SSE (`@RawResponse()`). USER then empty ASSISTANT persistence; parts rebuilt from stream events; history is last 20 text-only messages.
+- Env: `AI_*` and `CHAT_RATE_LIMIT_PER_MINUTE`. Boots without `AI_API_KEY` in development (503 `AI_NOT_CONFIGURED` on messages); production refuses to boot without the key.
+- Eval: `pnpm --filter @opsinsight/api eval:questions` (tsx; not in vitest/CI) with expectations in `src/eval/reference-questions.ts`.
+- Unit tests for prompt rules, budget cap, chart mapping, tool adapter (`datasetId` server-side, VALIDATION_ERROR → tool error), SDK mock tool loop, SSE frames, cost estimate, chat persistence/ownership.
+
+### Manual verification to perform
+
+1. Sign in, activate the demo dataset, create a thread, then `curl -N` the SSE message route for a top-sellers question and a forecasting refusal.
+2. Lower `AI_DAILY_REQUEST_CAP` to 1 and confirm the second message is 429 `AI_DAILY_CAP_EXCEEDED`.
+3. Inspect `ToolCallAudit` and `LlmCallAudit` for one completed message (Prisma Studio or SQL).
+4. Optional: set `AI_API_KEY` and run `pnpm --filter @opsinsight/api eval:questions`.
+
+### Decisions recorded
+
+ADR-0020 (AI SDK v7 stop/tool API), ADR-0021 (project-owned SSE), ADR-0022 (LlmCallAudit + ASSISTANT parts), ADR-0023 (ASSISTANT-row-first), ADR-0024 (shared Redis + daily cap keys).
+
+### Open items
+
+- Reports / BullMQ (P6) will call `AiService.generateText`.
+- Web chat UI (P7b) consumes the SSE contract.
+- Live provider eval is manual/local; not gated in CI.

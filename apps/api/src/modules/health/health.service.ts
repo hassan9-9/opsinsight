@@ -1,26 +1,25 @@
-import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { Redis } from "ioredis";
+import { Inject, Injectable } from "@nestjs/common";
+import type { Redis } from "ioredis";
 
 import type { DependencyCheck, Liveness, Readiness } from "@opsinsight/shared";
 
-import { AppConfigService } from "../../config/config.service";
 import { PrismaService } from "../../prisma/prisma.service";
+import { REDIS_CLIENT } from "../../redis/redis.constants";
 import { APP_VERSION } from "../../version";
 
 const CHECK_TIMEOUT_MS = 2_000;
 
 /**
  * Liveness: the process is up. Readiness: the process can serve traffic (Postgres via Prisma
- * and Redis reachable). Redis stays on ioredis, which BullMQ also uses.
+ * and Redis reachable). Redis uses the shared ioredis client from RedisModule.
  */
 @Injectable()
-export class HealthService implements OnModuleDestroy {
+export class HealthService {
   private readonly startedAt = Date.now();
-  private redis: Redis | undefined;
 
   constructor(
-    private readonly config: AppConfigService,
     private readonly prisma: PrismaService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   liveness(): Liveness {
@@ -43,10 +42,6 @@ export class HealthService implements OnModuleDestroy {
     };
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.redis?.quit();
-  }
-
   private async checkPostgres(): Promise<DependencyCheck> {
     const started = Date.now();
     try {
@@ -60,13 +55,12 @@ export class HealthService implements OnModuleDestroy {
   private async checkRedis(): Promise<DependencyCheck> {
     const started = Date.now();
     try {
-      const client = this.getRedis();
       // lazyConnect leaves the client in "wait" until connect(). A ping before that
       // fails immediately because the offline queue is disabled.
-      if (client.status === "wait") {
-        await withTimeout(client.connect(), CHECK_TIMEOUT_MS);
+      if (this.redis.status === "wait") {
+        await withTimeout(this.redis.connect(), CHECK_TIMEOUT_MS);
       }
-      const pong: string = await withTimeout(client.ping(), CHECK_TIMEOUT_MS);
+      const pong: string = await withTimeout(this.redis.ping(), CHECK_TIMEOUT_MS);
       if (pong !== "PONG") {
         throw new Error(`Unexpected PING reply: ${pong}`);
       }
@@ -74,18 +68,6 @@ export class HealthService implements OnModuleDestroy {
     } catch (error) {
       return { status: "down", latencyMs: Date.now() - started, reason: sanitize(error) };
     }
-  }
-
-  private getRedis(): Redis {
-    this.redis ??= new Redis(this.config.get("REDIS_URL"), {
-      lazyConnect: true,
-      maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
-      connectTimeout: CHECK_TIMEOUT_MS,
-      // Health checks must not spam reconnect attempts while infrastructure is down.
-      retryStrategy: () => null,
-    });
-    return this.redis;
   }
 }
 
