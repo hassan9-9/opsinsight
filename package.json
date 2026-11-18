@@ -10,6 +10,8 @@
   "scripts": {
     "dev": "pnpm -r --parallel --filter \"./apps/*\" dev",
     "dev:api": "pnpm --filter @opsinsight/api dev",
+    "dev:worker": "pnpm --filter @opsinsight/api dev:worker",
+    "dev:all": "pnpm --filter @opsinsight/api --filter @opsinsight/web --filter @opsinsight/shared --parallel -r run /^dev.*/",
     "dev:web": "pnpm --filter @opsinsight/web dev",
     "build": "pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",

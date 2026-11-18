@@ -15,6 +15,7 @@ import { AuthModule } from "./modules/auth/auth.module";
 import { ChatModule } from "./modules/chat/chat.module";
 import { DatasetsModule } from "./modules/datasets/datasets.module";
 import { HealthModule } from "./modules/health/health.module";
+import { ReportsModule } from "./modules/reports/reports.module";
 import { ToolsModule } from "./modules/tools/tools.module";
 import { UsersModule } from "./modules/users/users.module";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -55,6 +56,7 @@ import { RedisModule } from "./redis/redis.module";
     ToolsModule,
     AiModule,
     ChatModule,
+    ReportsModule,
     HealthModule,
   ],
   providers: [

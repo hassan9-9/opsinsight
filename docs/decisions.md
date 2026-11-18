@@ -295,3 +295,37 @@ Status: Accepted (P5)
 Decision: `apps/api/src/redis/RedisModule` is `@Global()` and exports one shared `ioredis` client (`REDIS_CLIENT`) created from `REDIS_URL` with `lazyConnect`, a bounded `retryStrategy`, `enableOfflineQueue: false`, and `quit()` on module destroy. `HealthService` uses that client (still 2 s timeouts and sanitized reasons; readiness is `degraded` when Redis is down). The per-user daily AI request counter is Redis key `ai:daily:{userId}:{YYYY-MM-DD}` (UTC day): `INCR` then `EXPIRE` to end of that UTC day. Exceeding `AI_DAILY_REQUEST_CAP` returns HTTP 429 with code `AI_DAILY_CAP_EXCEEDED` and `details.resetAt`. `DescribeDatasetCache` uses `ai:describe:{datasetId}` with a 10-minute TTL.
 
 Reason: A single client avoids competing reconnect loops between health and budget/cache. UTC day keys are simple to reason about and match the phase prompt. Health must not crash the process when Redis is unavailable.
+
+## ADR-0025 BullMQ connection options and worker entrypoint
+
+Status: Accepted (P6)
+
+Decision:
+
+- BullMQ is wired with `@nestjs/bullmq` and a dedicated connection built from `REDIS_URL` via `bullmqConnectionFromUrl` (`maxRetriesPerRequest: null`). The shared health/budget ioredis client (`enableOfflineQueue: false`) is not reused.
+- One queue named `reports`. Default job options: `attempts` from `REPORTS_JOB_ATTEMPTS` (default 3), exponential backoff starting at 5 s, `removeOnComplete: 100`, `removeOnFail: 500`.
+- Worker mode is a separate Nest entrypoint (`apps/api/src/worker.ts` → `WorkerModule`), not an env flag. The HTTP `AppModule` registers the queue producer (`ReportsModule`); the worker registers `ReportsProcessor` only (`ReportsWorkerModule`). Scripts: `dev:worker`, `start:worker`.
+- Graceful shutdown: `ReportsProcessor.onModuleDestroy` closes the BullMQ Worker (force after 30 s) before Prisma disconnects via Nest lifecycle hooks.
+
+Reason: BullMQ requires blocking reconnect semantics that conflict with the health client's fail-fast settings. Separate entrypoints keep the deployables explicit (same image, two processes) and match ADR-0005 without a mode switch that is easy to misconfigure.
+
+## ADR-0026 Report jobId = reportId idempotency and regenerate
+
+Status: Accepted (P6)
+
+Decision:
+
+- Each BullMQ job uses `jobId = reportId`. Enqueue removes any prior job with that id first so completed/failed leftovers do not block a re-queue.
+- `Report` is unique on `(datasetId, weekStart)`. `POST /reports` returns an existing `DONE` row unchanged when `regenerate` is absent/false. Otherwise the row is set to `QUEUED` (clearing error/content/kpis) and enqueued.
+- The processor re-reads the row and exits early if status is already `DONE` and `jobId` matches the current job (a late retry after success must not regenerate).
+- `POST /reports/:id/retry` is allowed only for `FAILED`: remove the failed BullMQ job, set `QUEUED`, re-add with the same `jobId`.
+
+Reason: Stable job ids give BullMQ-level dedupe and make retries safe. The regenerate flag preserves FR-REPORT cache behaviour for completed weeks while still allowing an intentional rebuild.
+
+## ADR-0027 Report completion without AI_API_KEY
+
+Status: Accepted (P6)
+
+Decision: When `AI_API_KEY` is unset, the report worker still runs all allowlisted KPI tools, stores `Report.kpis`, and writes Markdown with a fixed Action items note (`AI_UNAVAILABLE_NARRATIVE`). Status is `DONE`. No `LlmCallAudit` row is written for the missing narrative. Chat remains 503 `AI_NOT_CONFIGURED` without a key (P5).
+
+Reason: KPI sections are useful for demos and local smoke tests without a provider bill. Chat answers cannot be grounded the same way without a model, so the two surfaces degrade differently.

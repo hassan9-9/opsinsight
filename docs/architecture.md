@@ -35,28 +35,28 @@ flowchart TB
 ```
 
 - `apps/web`: Next.js app router, TypeScript, Tailwind, shadcn/ui, TanStack Query, React Hook Form, Zod. Uses Next.js rewrites so `/api/*` is same-origin in the browser, which keeps the refresh cookie simple (mirrors EIH's NGINX same-origin choice without NGINX).
-- `apps/api`: NestJS (Express adapter). Runs in two modes from the same image via an env flag or CLI argument: `api` (HTTP) and `worker` (BullMQ processors only). One codebase, two deployables.
+- `apps/api`: NestJS (Express adapter). Same image, two entrypoints: `main.ts` (HTTP API, queue producer) and `worker.ts` (BullMQ processors only, no HTTP). One codebase, two deployables (ADR-0025).
 - `packages/shared`: DTO types, Zod schemas shared by web and api, tool result types, chart spec type.
 - PostgreSQL 16+: app tables in schema `app`, sandbox fact tables in schema `sandbox` (ADR-0014).
 - Redis 7+: BullMQ queues (`reports`), rate limiting counters, short-lived cache for `describeDataset`.
 
 ## 3. NestJS module map
 
-Status markers: (done) exists after P5 on `feature/chat-and-ai`; (P6), (P7c) planned.
+Status markers: (done) exists after P6 on `feature/reports-and-jobs`; (P7c) planned.
 
 ```text
 src/
   main.ts                       (done) bootstrap: helmet, cors, cookie-parser, pino, correlation id, swagger (non-prod), graceful shutdown
-  worker.ts                     (P6) bootstrap for worker mode: application context, no HTTP, queue processors only
+  worker.ts                     (done) Nest application context (no HTTP); imports WorkerModule + ReportsProcessor
+  worker.module.ts              (done) Prisma, Redis, Config, Logger, Audit, Tools, Ai, ReportsWorkerModule
   app.module.ts                 (done) global pipe (nestjs-zod), envelope interceptor, exception filter, JwtAuthGuard + RolesGuard
   common/                       (done) correlation-id, dates, errors/AppException, filters, guards, interceptors/envelope,
                                        decorators: CurrentUser, Public, Roles, RawResponse (skip envelope: CSV download, SSE, Markdown download)
   config/                       (done) env.schema.ts (single Zod schema, fail fast), AppConfigService
   prisma/                       (done) PrismaModule, PrismaService (adapter-pg, pooled URL)
-  redis/                        (done) RedisModule: one shared ioredis client (lazyConnect, bounded retry, quit on destroy);
-                                       DescribeDatasetCache (10 min TTL, invalidate on ingest/delete)
+  redis/                        (done) RedisModule: shared ioredis + DescribeDatasetCache; bullmq-connection.ts for BullMQ options
   modules/
-    health/                     (done) /health, /health/ready (Postgres via Prisma, Redis PING via shared client; P6 adds reports queue counts)
+    health/                     (done) /health, /health/ready (Postgres, Redis, reports queue waiting/active/failed counts)
     auth/                       (done) login, refresh rotation, logout, me; password.ts, refresh-token.ts; ThrottlerModule hosts default + chat limits
     users/                      (done) admin user management, last-admin protection
     datasets/                   (done) list, detail with samples, create, rename, archive, delete, activate, active; invalidates describe cache on delete
@@ -65,11 +65,10 @@ src/
                                        period.ts (presets vs dateTo), result.ts (row cap), sql/ (builders, fragments, query-runner with statement_timeout),
                                        tools/*.tool.ts, tools.controller (ADMIN debug, non-prod)
     audit/                      (done) AuditService.recordToolCall + recordLlmCall; (P7c) read API + daily usage
-    ai/                         (done) AiToolAdapter (registry -> SDK tools via `tool({ inputSchema, execute })`, delegates to ToolsService),
-                                       PromptBuilder (+ DescribeDatasetCache), BudgetGuard (daily Redis cap, tool-call limit, tokens, timeout),
-                                       ChartMapper (server-side ChartSpec), AiService.streamAnswer / generateText, project SSE encoder
+    ai/                         (done) AiToolAdapter, PromptBuilder, BudgetGuard, ChartMapper, AiService.streamAnswer / generateText
     chat/                       (done) threads CRUD, POST messages as SSE (@RawResponse), USER then empty ASSISTANT persistence with parts
-    reports/                    (P6) producer (POST/GET/download/retry), BullMQ processor, KPI assembly, Markdown template
+    reports/                    (done) ReportsQueueModule, ReportsModule (HTTP producer), ReportsWorkerModule (processor),
+                                       week-start, kpi-assembly, markdown template, retry/download
   seed/                         (done) demo catalog, patterns, run.ts
   eval/                         (done) reference-questions.ts + eval:questions runner (not part of vitest or CI)
 ```
@@ -294,15 +293,27 @@ sequenceDiagram
   participant T as ToolsService
   participant A as AiService
   participant DB as Postgres
-  U->>API: POST /reports {datasetId, weekStart}
-  API->>DB: upsert Report QUEUED (unique datasetId+weekStart)
-  API->>Q: add job(reportId) jobId = reportId
+  U->>API: POST /reports {weekStart?, regenerate?}
+  API->>API: active READY dataset; default weekStart = Monday of latest complete week <= dateTo
+  alt DONE and not regenerate
+    API-->>U: existing report (200)
+  else
+    API->>DB: upsert Report QUEUED (unique datasetId+weekStart)
+    API->>Q: add job(reportId) jobId = reportId
+    API-->>U: report summary (QUEUED)
+  end
+  WK->>DB: re-read; exit if already DONE for jobId
   WK->>DB: set RUNNING
-  WK->>T: salesSummary, topSellers, decliningProducts, revenueByCategory, lowStock
-  T->>DB: queries + audit
-  WK->>A: narrative from KPIs only (no tools)
-  A->>DB: LlmCallAudit
-  WK->>DB: set DONE, contentMd, kpis
+  WK->>T: salesSummary (week + previous week), topSellers, decliningProducts, revenueByCategory, lowStock
+  T->>DB: queries + ToolCallAudit (source report)
+  WK->>WK: assemble Kpis JSON
+  alt AI_API_KEY set
+    WK->>A: generateText (KPIs JSON; no new numbers; 3-5 action items)
+    A->>DB: LlmCallAudit
+  else
+    WK->>WK: fixed AI-unavailable narrative note
+  end
+  WK->>DB: set DONE, contentMd, kpis, finishedAt
 ```
 
 ### 5.3 CSV import
@@ -339,7 +350,7 @@ Redis:  Upstash Redis (v1) or ElastiCache Serverless; in-task Redis container ac
 IaC:    Terraform for ECR, ECS, ALB, IAM (OIDC trust for GitLab), secrets in AWS Secrets Manager
 ```
 
-Local development: Docker Compose with Postgres and Redis; `pnpm dev` runs web, api, and worker on the host. Same as EIH's "Postgres in Docker, app on host" loop, plus Redis.
+Local development: Docker Compose with Postgres and Redis; `pnpm dev` runs web + API on the host, and `pnpm dev:worker` (or `pnpm dev:all`) runs the BullMQ worker. Same as EIH's "Postgres in Docker, app on host" loop, plus Redis.
 
 ## 8. Cross-cutting
 

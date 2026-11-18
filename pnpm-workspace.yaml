@@ -16,3 +16,4 @@ allowBuilds:
   bcrypt: true
   # Telemetry postinstall pulled in transitively; explicitly denied.
   "@scarf/scarf": false
+  msgpackr-extract: true

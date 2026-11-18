@@ -52,6 +52,11 @@ export const envSchema = z.object({
   AI_INPUT_COST_PER_MTOK: z.coerce.number().min(0).default(0),
   AI_OUTPUT_COST_PER_MTOK: z.coerce.number().min(0).default(0),
   CHAT_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1_000).default(20),
+
+  // Reports / BullMQ (P6).
+  REPORTS_QUEUE_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(2),
+  REPORTS_JOB_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+  REPORTS_NARRATIVE_MAX_TOKENS: z.coerce.number().int().min(64).max(4_000).default(600),
 });
 
 export type Env = z.infer<typeof envSchema>;
