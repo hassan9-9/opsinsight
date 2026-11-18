@@ -13,7 +13,7 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)              |
 | P5    | `feature/chat-and-ai`              | Done        | Merged / available for P6                    |
 | P6    | `feature/reports-and-jobs`         | In review   | BullMQ reports worker; wait for owner review |
-| P7a   | `feature/web-foundation`           | Not started | Prompt fixed                                 |
+| P7a   | `feature/web-foundation`           | In review   | Shell, auth, API client, shared UI           |
 | P7b   | `feature/web-data-and-ask`         | Not started | Prompt still an outline                      |
 | P7c   | `feature/web-reports-and-activity` | Not started | Prompt still an outline                      |
 | P8a   | `chore/infra-terraform`            | Not started | Prompt still an outline                      |
@@ -217,3 +217,30 @@ ADR-0025 (BullMQ connection + worker entrypoint), ADR-0026 (jobId idempotency + 
 
 - Scheduling/cron and email/PDF remain v1.1 (FR-REPORT-6/7).
 - Web Reports UI is P7c.
+
+## P7a: Web foundation
+
+### What shipped
+
+- API client under `apps/web/src/lib/api/`: envelope parse, typed `ApiError`, in-memory Bearer token, 401 → shared refresh once → retry; same-origin `/api/v1` via rewrite.
+- Auth: `/login` (RHF + `loginRequestSchema`), `AuthProvider` (refresh then `/auth/me`), `(app)` layout gate + `AppShell`, ADMIN-only Activity nav.
+- Shell: sidebar (collapses below `md`), header dataset switcher (`GET/POST` datasets active/activate), user menu sign-out.
+- TanStack Query provider (retry 1, staleTime 30s), `queryKeys`, Sonner toasts.
+- Shared components: DataTable, PageHeader, Empty/Error/Loading, Section, StatusBadge, DateRangeText, Money, Quantity; formatters from `NEXT_PUBLIC_LOCALE` / `NEXT_PUBLIC_CURRENCY`.
+- Home: active dataset card, Ask CTA, recent threads/reports from existing list endpoints (or empty states). Placeholder routes for Data/Ask/Reports/Activity (no feature UIs yet).
+- Vitest: client envelope + 401 refresh-once, formatters, AuthProvider restore.
+
+### Manual verification to perform
+
+1. `pnpm docker:up`, API + seed, `pnpm dev:web` (and API). Sign in with seed admin; reload keeps the session; sign out clears it.
+2. Switch active dataset from the header; confirm the name updates.
+3. Sign in as a VIEWER (create via API if needed); confirm Activity is hidden in the sidebar.
+
+### Decisions recorded
+
+ADR-0028 (session restore + `(app)` route-group protection).
+
+### Open items
+
+- Data upload / Ask streaming (P7b); Reports detail + Activity audit UI (P7c).
+- Users management page (ADMIN) deferred to P7c with the audit API.

@@ -205,6 +205,7 @@ defaults. Never commit `.env` files; only `.env.example` files are tracked.
 | `CHAT_RATE_LIMIT_PER_MINUTE`                                                        | Per-user in-memory throttle on the SSE message route                        |
 | `REPORTS_QUEUE_CONCURRENCY`, `REPORTS_JOB_ATTEMPTS`, `REPORTS_NARRATIVE_MAX_TOKENS` | BullMQ worker concurrency, job retries, narrative token cap                 |
 | `API_URL` (web, server-side)                                                        | Where Next.js proxies `/api/*`                                              |
+| `NEXT_PUBLIC_LOCALE`, `NEXT_PUBLIC_CURRENCY` (web)                                  | Money / quantity / date formatting (defaults `en-US`, `USD`)                |
 
 ### Chat eval (local, needs a provider key)
 
