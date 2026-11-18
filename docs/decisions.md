@@ -329,3 +329,16 @@ Status: Accepted (P6)
 Decision: When `AI_API_KEY` is unset, the report worker still runs all allowlisted KPI tools, stores `Report.kpis`, and writes Markdown with a fixed Action items note (`AI_UNAVAILABLE_NARRATIVE`). Status is `DONE`. No `LlmCallAudit` row is written for the missing narrative. Chat remains 503 `AI_NOT_CONFIGURED` without a key (P5).
 
 Reason: KPI sections are useful for demos and local smoke tests without a provider bill. Chat answers cannot be grounded the same way without a model, so the two surfaces degrade differently.
+
+## ADR-0028 Web session restore and `(app)` route-group protection
+
+Status: Accepted (P7a)
+
+Decision:
+
+- The access JWT is held only in memory (`AuthProvider` + `setAccessToken`). The refresh token stays in the httpOnly cookie (path `/api/v1/auth`, ADR-0017). Nothing auth-related is written to `localStorage`.
+- On app load, `AuthProvider` restores the session by `POST /api/v1/auth/refresh` (credentials include) then `GET /api/v1/auth/me`. Failure → anonymous.
+- The API client attaches `Authorization: Bearer <access>` and, on HTTP 401, runs a single shared refresh promise then retries the original request once (`skipAuthRefresh` on login/refresh/logout to avoid loops).
+- Authenticated UI lives under the Next.js `(app)` route group. That group's client layout waits for restore, redirects to `/login` when anonymous, and otherwise renders `AppShell`. Public routes (`/login`, `/health`) sit outside the group. Role-aware nav hides Activity (and future user management) for non-ADMIN roles.
+
+Reason: Same-origin rewrite (ADR-0010) + cookie refresh matches the API security model without exposing tokens to JS storage. A client layout gate is enough for v1 SPA-style pages; middleware JWT checks would need the access token in a cookie or a BFF session, which we deliberately avoid. Shared refresh coalescing prevents stampedes after expiry.
