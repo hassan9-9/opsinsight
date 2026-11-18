@@ -1,17 +1,20 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { InjectQueue } from "@nestjs/bullmq";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import type { Redis } from "ioredis";
+import { Queue } from "bullmq";
 
-import type { DependencyCheck, Liveness, Readiness } from "@opsinsight/shared";
+import type { DependencyCheck, Liveness, QueueCountsCheck, Readiness } from "@opsinsight/shared";
 
 import { PrismaService } from "../../prisma/prisma.service";
 import { REDIS_CLIENT } from "../../redis/redis.constants";
 import { APP_VERSION } from "../../version";
+import { REPORTS_QUEUE } from "../reports/reports.constants";
 
 const CHECK_TIMEOUT_MS = 2_000;
 
 /**
- * Liveness: the process is up. Readiness: the process can serve traffic (Postgres via Prisma
- * and Redis reachable). Redis uses the shared ioredis client from RedisModule.
+ * Liveness: the process is up. Readiness: Postgres, Redis, and (when Redis is up) reports
+ * queue counts. Redis uses the shared ioredis client from RedisModule.
  */
 @Injectable()
 export class HealthService {
@@ -20,6 +23,7 @@ export class HealthService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Optional() @InjectQueue(REPORTS_QUEUE) private readonly reportsQueue?: Queue,
   ) {}
 
   liveness(): Liveness {
@@ -34,10 +38,17 @@ export class HealthService {
 
   async readiness(): Promise<Readiness> {
     const [postgres, redis] = await Promise.all([this.checkPostgres(), this.checkRedis()]);
-    const allUp = postgres.status === "up" && redis.status === "up";
+    const reportsQueue =
+      redis.status === "up" ? await this.checkReportsQueue() : { status: "skipped" as const };
+
+    const allUp =
+      postgres.status === "up" &&
+      redis.status === "up" &&
+      (reportsQueue.status === "up" || reportsQueue.status === "skipped");
+
     return {
       status: allUp ? "ready" : "degraded",
-      checks: { postgres, redis },
+      checks: { postgres, redis, reportsQueue },
       timestamp: new Date().toISOString(),
     };
   }
@@ -55,8 +66,6 @@ export class HealthService {
   private async checkRedis(): Promise<DependencyCheck> {
     const started = Date.now();
     try {
-      // lazyConnect leaves the client in "wait" until connect(). A ping before that
-      // fails immediately because the offline queue is disabled.
       if (this.redis.status === "wait") {
         await withTimeout(this.redis.connect(), CHECK_TIMEOUT_MS);
       }
@@ -65,6 +74,28 @@ export class HealthService {
         throw new Error(`Unexpected PING reply: ${pong}`);
       }
       return { status: "up", latencyMs: Date.now() - started };
+    } catch (error) {
+      return { status: "down", latencyMs: Date.now() - started, reason: sanitize(error) };
+    }
+  }
+
+  private async checkReportsQueue(): Promise<QueueCountsCheck> {
+    const started = Date.now();
+    if (!this.reportsQueue) {
+      return { status: "skipped", reason: "QueueNotRegistered" };
+    }
+    try {
+      const counts = await withTimeout(
+        this.reportsQueue.getJobCounts("waiting", "active", "failed"),
+        CHECK_TIMEOUT_MS,
+      );
+      return {
+        status: "up",
+        waiting: counts.waiting ?? 0,
+        active: counts.active ?? 0,
+        failed: counts.failed ?? 0,
+        latencyMs: Date.now() - started,
+      };
     } catch (error) {
       return { status: "down", latencyMs: Date.now() - started, reason: sanitize(error) };
     }
@@ -83,7 +114,6 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-/** Error messages from drivers can embed hosts or credentials; keep only the error class/code. */
 function sanitize(error: unknown): string {
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;

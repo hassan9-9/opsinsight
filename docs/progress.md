@@ -4,21 +4,21 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 ## Phase status
 
-| Phase | Branch                             | Status      | Notes                                                |
-| ----- | ---------------------------------- | ----------- | ---------------------------------------------------- |
-| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)                      |
-| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)                      |
-| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)                      |
-| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)                      |
-| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)                      |
-| P5    | `feature/chat-and-ai`              | In review   | Chat + AI streaming; wait for owner review           |
-| P6    | `feature/reports-and-jobs`         | Not started | Prompt fixed; depends on P5 `AiService.generateText` |
-| P7a   | `feature/web-foundation`           | Not started | Prompt fixed                                         |
-| P7b   | `feature/web-data-and-ask`         | Not started | Prompt still an outline                              |
-| P7c   | `feature/web-reports-and-activity` | Not started | Prompt still an outline                              |
-| P8a   | `chore/infra-terraform`            | Not started | Prompt still an outline                              |
-| P8b   | `ci/gitlab-pipeline`               | Not started | Prompt still an outline                              |
-| P9    | `docs/v1-release`                  | Not started | Prompt still an outline                              |
+| Phase | Branch                             | Status      | Notes                                        |
+| ----- | ---------------------------------- | ----------- | -------------------------------------------- |
+| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)              |
+| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)              |
+| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)              |
+| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)              |
+| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)              |
+| P5    | `feature/chat-and-ai`              | Done        | Merged / available for P6                    |
+| P6    | `feature/reports-and-jobs`         | In review   | BullMQ reports worker; wait for owner review |
+| P7a   | `feature/web-foundation`           | Not started | Prompt fixed                                 |
+| P7b   | `feature/web-data-and-ask`         | Not started | Prompt still an outline                      |
+| P7c   | `feature/web-reports-and-activity` | Not started | Prompt still an outline                      |
+| P8a   | `chore/infra-terraform`            | Not started | Prompt still an outline                      |
+| P8b   | `ci/gitlab-pipeline`               | Not started | Prompt still an outline                      |
+| P9    | `docs/v1-release`                  | Not started | Prompt still an outline                      |
 
 ## Checkpoint 2026-11-07 (after P5 implementation on branch)
 
@@ -188,6 +188,32 @@ ADR-0020 (AI SDK v7 stop/tool API), ADR-0021 (project-owned SSE), ADR-0022 (LlmC
 
 ### Open items
 
-- Reports / BullMQ (P6) will call `AiService.generateText`.
 - Web chat UI (P7b) consumes the SSE contract.
 - Live provider eval is manual/local; not gated in CI.
+
+## P6: Reports and jobs
+
+### What shipped
+
+- BullMQ `reports` queue via `@nestjs/bullmq` with connection options from `REDIS_URL` (`maxRetriesPerRequest: null`); shared ioredis not reused (ADR-0025).
+- Worker entrypoint `apps/api/src/worker.ts` / `WorkerModule`; scripts `dev:worker` and `start:worker`. HTTP app is producer-only.
+- `reports` module: POST/GET/download/retry; default weekStart; upsert + `jobId = reportId`; processor KPI tools + Markdown; AI-unavailable fallback still `DONE` (ADR-0026, ADR-0027).
+- Readiness includes `reportsQueue` waiting/active/failed counts when Redis is up.
+- Shared `packages/shared/src/reports.ts` contracts. Env: `REPORTS_QUEUE_CONCURRENCY`, `REPORTS_JOB_ATTEMPTS`, `REPORTS_NARRATIVE_MAX_TOKENS`.
+- Unit tests for weekStart, upsert/dedupe, processor early exit and failure, KPI assembly, Markdown snapshot, narrative prompt rules.
+
+### Manual verification to perform
+
+1. Start Redis, API (`pnpm dev:api`), and worker (`pnpm dev:worker`).
+2. Activate demo dataset; `POST /api/v1/reports`; poll `GET /api/v1/reports/:id` until `DONE`; `GET .../download`.
+3. Stop the worker; `POST /reports` for another Monday; confirm `QUEUED`; start worker; confirm completion.
+4. Point `AI_BASE_URL` at an invalid host (with a key) to force `FAILED`, then `POST /reports/:id/retry` and confirm success (or use AI-unavailable path without a key for KPI-only DONE).
+
+### Decisions recorded
+
+ADR-0025 (BullMQ connection + worker entrypoint), ADR-0026 (jobId idempotency + regenerate), ADR-0027 (AI-unavailable report fallback).
+
+### Open items
+
+- Scheduling/cron and email/PDF remain v1.1 (FR-REPORT-6/7).
+- Web Reports UI is P7c.

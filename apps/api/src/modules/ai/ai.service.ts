@@ -40,6 +40,8 @@ export type GenerateTextInput = {
     messageId?: string;
     reportId?: string;
   };
+  /** Overrides AI_MAX_OUTPUT_TOKENS when set (reports use REPORTS_NARRATIVE_MAX_TOKENS). */
+  maxOutputTokens?: number;
   abortSignal?: AbortSignal;
   model?: LanguageModel;
 };
@@ -234,7 +236,7 @@ export class AiService {
         model,
         system: input.system,
         prompt: input.prompt,
-        maxOutputTokens: this.budget.maxOutputTokens(),
+        maxOutputTokens: input.maxOutputTokens ?? this.budget.maxOutputTokens(),
         abortSignal: input.abortSignal ?? AbortSignal.timeout(this.budget.requestTimeoutMs()),
       });
       await this.writeLlmAudit({
