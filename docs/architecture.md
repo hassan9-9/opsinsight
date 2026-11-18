@@ -42,7 +42,7 @@ flowchart TB
 
 ## 3. NestJS module map
 
-Status markers: (done) exists after P6 on `feature/reports-and-jobs`; (P7c) planned.
+Status markers: (done) exists on `develop` after P7a; (P7b) / (P7c) planned.
 
 ```text
 src/
@@ -64,11 +64,12 @@ src/
     tools/                      (done) tool.types (AnalyticalTool, ToolContext), tool.registry (7 tools), tools.service (validate, run, audit),
                                        period.ts (presets vs dateTo), result.ts (row cap), sql/ (builders, fragments, query-runner with statement_timeout),
                                        tools/*.tool.ts, tools.controller (ADMIN debug, non-prod)
-    audit/                      (done) AuditService.recordToolCall + recordLlmCall; (P7c) read API + daily usage
+    audit/                      (done) AuditService.recordToolCall + recordLlmCall; (P7c) read API (tool-calls, llm-calls, usage/daily, filters) + shared audit.ts
     ai/                         (done) AiToolAdapter, PromptBuilder, BudgetGuard, ChartMapper, AiService.streamAnswer / generateText
     chat/                       (done) threads CRUD, POST messages as SSE (@RawResponse), USER then empty ASSISTANT persistence with parts
     reports/                    (done) ReportsQueueModule, ReportsModule (HTTP producer), ReportsWorkerModule (processor),
-                                       week-start, kpi-assembly, markdown template, retry/download
+                                       week-start, kpi-assembly, markdown template, retry/download;
+                                       (P7c optional) GET /reports/suggested-week for the UI default Monday
   seed/                         (done) demo catalog, patterns, run.ts
   eval/                         (done) reference-questions.ts + eval:questions runner (not part of vitest or CI)
 ```
@@ -391,3 +392,48 @@ Server-sent events (`event:` name, `data:` JSON validated by `chatStreamEventSch
 Persistence: the USER row is written first, then an empty ASSISTANT row (its id is the `messageId` on audit rows), then the ASSISTANT row is updated with `content` (final narrative) and `parts` (ordered array of `text`, `tool_call`, `tool_result`, `chart`, `computed_by`). Tool calls and results are not stored as `TOOL`-role rows in v1; that enum value stays reserved. History sent to the model is the last 20 USER/ASSISTANT messages, text parts only.
 
 Message parts and the stream events share payload schemas so the web renders a live stream and a reloaded thread with the same components.
+
+## 10. Web feature map (P7a done; P7b / P7c next)
+
+```text
+apps/web/src/
+  app/
+    login/                      (done) login form
+    health/                     (done) API health probe via rewrite
+    (app)/                      (done) auth gate + AppShell
+      page.tsx                  (done) Home: active dataset, Ask CTA, recent threads/reports placeholders
+      data/                     (P7b) list + [id] detail/upload
+      ask/                      (P7b) thread list + [threadId] streaming conversation
+      reports/                  (P7c) list + [id] detail/download/retry with polling
+      activity/                 (P7c) tool calls / model calls / usage tabs (ADMIN)
+      users/                    (P7c) ADMIN user management
+  lib/
+    api/                        (done) apiFetch, apiFetchWithMeta, refresh-once, ApiError, in-memory token
+    query-keys.ts               (done) auth, datasets, chat, reports, audit keys
+    format.ts                   (done) Money/Quantity/locale from NEXT_PUBLIC_*
+  components/shared/            (done) DataTable, PageHeader, Section, Empty/Error/Loading, StatusBadge, DateRangeText, Money, Quantity
+  features/
+    auth/                       (done) AuthProvider, login form
+    shell/                      (done) AppShell, nav (Activity ADMIN-only), dataset switcher, user menu
+    home/                       (done) Home; (P7b) wire real recent threads/reports links
+    datasets/                   (done) list + activate; (P7b) detail, create, upload, archive, delete, template download
+    chat/                       (done) fetchChatThreads only; (P7b) SSE consumer, reduce-stream, message parts UI, charts
+    reports/                    (done) fetchReports list; (P7c) create/retry/download/detail + polling
+    audit/                      (P7c) Activity filters + tables + usage chart
+    users/                      (P7c) create / deactivate / reset-password
+```
+
+### P7b client rules (SSE and tool-backed UI)
+
+- Chat streaming uses `apiFetch(..., { parseEnvelope: false })` then a `ReadableStream` reader. `EventSource` is not used: the message route is POST with a JSON body and a Bearer header.
+- A pure `sse.ts` parser yields complete `event`/`data` frames across chunk boundaries; payloads are validated with `chatStreamEventSchema`.
+- A pure `reduce-stream.ts` folds live events into the same `MessagePart[]` the API persists, so a live answer and a reloaded thread share one renderer.
+- Tables and charts render only from `tool_result` parts (plus `chart` specs). Model text never supplies numbers for tables. Charts use Recharts (`bar` / `line`) with data joined by `callId`.
+- Authenticated CSV template downloads fetch with `parseEnvelope: false` and `createObjectURL`. The access token is never placed in a URL.
+
+### P7c client rules (reports, activity, users)
+
+- Reports list and detail poll every 3 s while any visible report is `QUEUED` or `RUNNING`, then stop.
+- Activity filters live in the URL search params (shareable) and map through Zod schemas in `packages/shared/src/audit.ts`.
+- Client-side role gating (nav, route) is cosmetic; the API enforces `@Roles('ADMIN')` on audit and users routes.
+- Paginated audit lists use `apiFetchWithMeta` and the envelope `meta: { page, pageSize, total }` shape introduced in this phase.

@@ -4,28 +4,29 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 ## Phase status
 
-| Phase | Branch                             | Status      | Notes                                        |
-| ----- | ---------------------------------- | ----------- | -------------------------------------------- |
-| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)              |
-| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)              |
-| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)              |
-| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)              |
-| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)              |
-| P5    | `feature/chat-and-ai`              | Done        | Merged / available for P6                    |
-| P6    | `feature/reports-and-jobs`         | In review   | BullMQ reports worker; wait for owner review |
-| P7a   | `feature/web-foundation`           | In review   | Shell, auth, API client, shared UI           |
-| P7b   | `feature/web-data-and-ask`         | Not started | Prompt still an outline                      |
-| P7c   | `feature/web-reports-and-activity` | Not started | Prompt still an outline                      |
-| P8a   | `chore/infra-terraform`            | Not started | Prompt still an outline                      |
-| P8b   | `ci/gitlab-pipeline`               | Not started | Prompt still an outline                      |
-| P9    | `docs/v1-release`                  | Not started | Prompt still an outline                      |
+| Phase | Branch                             | Status      | Notes                                                    |
+| ----- | ---------------------------------- | ----------- | -------------------------------------------------------- |
+| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)                          |
+| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)                          |
+| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)                          |
+| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)                          |
+| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)                          |
+| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)                          |
+| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)                          |
+| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)                          |
+| P7b   | `feature/web-data-and-ask`         | Next        | Prompt fixed 2026-11-18; see phases-and-prompts.md       |
+| P7c   | `feature/web-reports-and-activity` | Not started | Prompt fixed; audit read API + Reports/Activity/Users UI |
+| P8a   | `chore/infra-terraform`            | Not started | Outline expanded; confirm Redis host + cost at start     |
+| P8b   | `ci/gitlab-pipeline`               | Not started | Outline expanded                                         |
+| P9    | `docs/v1-release`                  | Not started | Outline expanded                                         |
 
-## Checkpoint 2026-11-07 (after P5 implementation on branch)
+## Checkpoint 2026-11-18 (after P7a)
 
-- `feature/chat-and-ai` adds RedisModule, shared chat contracts, `ai` + `chat` modules, eval script, and ADR-0020..0024. Merge to `develop` is owned by the reviewer.
-- Test counts at P5: API unit 103, shared 11. Tool SQL integration tests remain behind `RUN_TOOL_INTEGRATION=1`.
-- Known local quirks: Postgres on host port 5434 (committed defaults stay 5432); API on 4001 when the EIH container holds 4000.
-- Carried-over backlog (v1.1 unless pulled in): Redis-backed login throttle, FR-AUTH-6, un-archive dataset, CSV formula neutralization on export, `ImportRun` left `RUNNING` after a hard kill, integration tests in CI with a seeded database.
+- `develop` carries P0 to P7a (GitLab MRs). `main` still lags; no `v*` tag yet. Origin: `https://gitlab.com/hassan.abunaser10/opsinsight.git`.
+- Shipped through P7a: NestJS API with auth, datasets/CSV, seven tools, chat SSE + AI tool loop, BullMQ weekly reports + worker, Next.js shell with session restore and shared UI.
+- Decisions through ADR-0028. Docs re-baselined: P7b and P7c prompts are fixed; `docs/architecture.md` section 10 is the web feature map.
+- Known local quirks unchanged: Postgres on host port 5434 (committed defaults stay 5432); API on 4001 when the EIH container holds 4000.
+- Carried-over backlog (v1.1 unless pulled in): Redis-backed login throttle, FR-AUTH-6, un-archive dataset, CSV formula neutralization on export, `ImportRun` left `RUNNING` after a hard kill, integration tests in CI with a seeded database, live `eval:questions` in CI.
 
 ## P0: Project foundation
 
@@ -188,8 +189,8 @@ ADR-0020 (AI SDK v7 stop/tool API), ADR-0021 (project-owned SSE), ADR-0022 (LlmC
 
 ### Open items
 
-- Web chat UI (P7b) consumes the SSE contract.
 - Live provider eval is manual/local; not gated in CI.
+- Web Ask UI is P7b (consumes the SSE contract).
 
 ## P6: Reports and jobs
 
@@ -216,7 +217,7 @@ ADR-0025 (BullMQ connection + worker entrypoint), ADR-0026 (jobId idempotency + 
 ### Open items
 
 - Scheduling/cron and email/PDF remain v1.1 (FR-REPORT-6/7).
-- Web Reports UI is P7c.
+- Web Reports UI is P7c. Optional `GET /reports/suggested-week` may be added in P7c for the generate dialog.
 
 ## P7a: Web foundation
 
@@ -242,5 +243,5 @@ ADR-0028 (session restore + `(app)` route-group protection).
 
 ### Open items
 
-- Data upload / Ask streaming (P7b); Reports detail + Activity audit UI (P7c).
-- Users management page (ADMIN) deferred to P7c with the audit API.
+- Data upload / Ask streaming: P7b (prompt fixed).
+- Reports detail + Activity audit UI + Users admin page: P7c (prompt fixed; includes audit read API).

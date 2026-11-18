@@ -9,21 +9,21 @@ How this file is used:
 
 ## Phase table
 
-| Phase | Branch                             | Deliverable                                                                                                                                                                          | Prompt state | Status                               |
-| ----- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ | ------------------------------------ |
-| P0    | `feature/project-foundation`       | Monorepo, NestJS app skeleton, Next.js skeleton, shared package, Docker Compose (Postgres, Redis), lint/format/typecheck/test scripts, health endpoints, docs copied in, CI skeleton | Fixed        | Done (merged to `develop`)           |
-| P1    | `feature/prisma-schema-and-seed`   | Prisma schema (app + sandbox), migrations, demo dataset seed generator                                                                                                               | Fixed        | Done (merged to `develop`)           |
-| P2    | `feature/authentication`           | Auth module (login, refresh rotation, logout, me), users module (admin), guards, decorators                                                                                          | Fixed        | Done (merged to `develop`)           |
-| P3    | `feature/datasets-and-csv-ingest`  | Datasets module, CSV templates, streaming import with validation and summary, active dataset selection                                                                               | Fixed        | Done (merged to `develop`)           |
-| P4    | `feature/analytical-tools`         | Tools module: 7 allowlisted tools with Zod schemas, SQL builders, executor, result shaping, audit writer, unit tests, internal debug endpoint                                        | Fixed        | Done (merged to `develop`)           |
-| P5    | `feature/chat-and-ai`              | Redis module, AI module (LLM client, prompt, tool loop, budgets, LlmCallAudit), chat module (threads, messages, SSE), shared stream contract, eval script                            | Fixed        | Next                                 |
-| P6    | `feature/reports-and-jobs`         | BullMQ setup, worker mode, reports module, KPI assembly, Markdown rendering, status and retry                                                                                        | Fixed        | Not started                          |
-| P7a   | `feature/web-foundation`           | Next.js app shell, auth flow, API client, TanStack Query, shared components, rewrites                                                                                                | Fixed        | In review (`feature/web-foundation`) |
-| P7b   | `feature/web-data-and-ask`         | Data pages, Ask page with streaming, computed-by panel, charts                                                                                                                       | Outline      | Not started                          |
-| P7c   | `feature/web-reports-and-activity` | Reports pages, Activity page, audit read API, polish, empty/loading/error states                                                                                                     | Outline      | Not started                          |
-| P8a   | `chore/infra-terraform`            | Terraform for ECR, ECS Fargate (api, worker), ALB, IAM, Secrets; Neon and Redis provisioning notes; manual first deploy                                                              | Outline      | Not started                          |
-| P8b   | `ci/gitlab-pipeline`               | `.gitlab-ci.yml`: quality, test, build, scan, push, tag-triggered deploy with approval, OIDC to AWS; Vercel project for web; GitHub push mirror                                      | Outline      | Not started                          |
-| P9    | `docs/v1-release`                  | README, deployment.md, demo script, screenshots, v1.0.0 tag                                                                                                                          | Outline      | Not started                          |
+| Phase | Branch                             | Deliverable                                                                                                                                                                          | Prompt state | Status                     |
+| ----- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ | -------------------------- |
+| P0    | `feature/project-foundation`       | Monorepo, NestJS app skeleton, Next.js skeleton, shared package, Docker Compose (Postgres, Redis), lint/format/typecheck/test scripts, health endpoints, docs copied in, CI skeleton | Fixed        | Done (merged to `develop`) |
+| P1    | `feature/prisma-schema-and-seed`   | Prisma schema (app + sandbox), migrations, demo dataset seed generator                                                                                                               | Fixed        | Done (merged to `develop`) |
+| P2    | `feature/authentication`           | Auth module (login, refresh rotation, logout, me), users module (admin), guards, decorators                                                                                          | Fixed        | Done (merged to `develop`) |
+| P3    | `feature/datasets-and-csv-ingest`  | Datasets module, CSV templates, streaming import with validation and summary, active dataset selection                                                                               | Fixed        | Done (merged to `develop`) |
+| P4    | `feature/analytical-tools`         | Tools module: 7 allowlisted tools with Zod schemas, SQL builders, executor, result shaping, audit writer, unit tests, internal debug endpoint                                        | Fixed        | Done (merged to `develop`) |
+| P5    | `feature/chat-and-ai`              | Redis module, AI module (LLM client, prompt, tool loop, budgets, LlmCallAudit), chat module (threads, messages, SSE), shared stream contract, eval script                            | Fixed        | Done (merged to `develop`) |
+| P6    | `feature/reports-and-jobs`         | BullMQ setup, worker mode, reports module, KPI assembly, Markdown rendering, status and retry                                                                                        | Fixed        | Done (merged to `develop`) |
+| P7a   | `feature/web-foundation`           | Next.js app shell, auth flow, API client, TanStack Query, shared components, rewrites                                                                                                | Fixed        | Done (merged to `develop`) |
+| P7b   | `feature/web-data-and-ask`         | Data list/detail/upload, Ask threads with SSE streaming, tool-result tables and charts, computed-by panel                                                                            | Fixed        | Next                       |
+| P7c   | `feature/web-reports-and-activity` | Audit read API, Reports list/detail/download/retry, Activity (tool calls, model calls, usage), Users admin page, polish                                                              | Fixed        | Not started                |
+| P8a   | `chore/infra-terraform`            | Terraform for ECR, ECS Fargate (api, worker), ALB, IAM, Secrets; Neon and Redis provisioning notes; manual first deploy                                                              | Outline      | Not started                |
+| P8b   | `ci/gitlab-pipeline`               | `.gitlab-ci.yml`: quality, test, build, scan, push, tag-triggered deploy with approval, OIDC to AWS; Vercel project for web; GitHub push mirror                                      | Outline      | Not started                |
+| P9    | `docs/v1-release`                  | README, deployment.md, demo script, screenshots, v1.0.0 tag                                                                                                                          | Outline      | Not started                |
 
 v1.1 backlog (not scheduled): `runReadOnlySql` tool with validator and read-only role, PDF export, scheduled reports with email, EIH connector, Prometheus metrics, API integration test suite, dark mode, Redis-backed login throttling, FR-AUTH-6 (self-service password change), un-archive dataset.
 
@@ -515,25 +515,248 @@ Constraints: follow .cursor/rules. No Ask, Data upload, Reports, or Activity pag
 Stop after P7a and report per the workflow rule.
 ```
 
-## P7b: Web data and ask (outline; finalize when P7a is merged)
+## P7b: Web data and ask (fixed)
 
-Data: dataset list with status badges and row counts; dataset detail with sample tables, import runs and the import summary (accepted, rejected, first rejected rows); upload flow for the four file types with template download links; archive and delete for ADMIN. Ask: thread list, new thread, message composer, SSE consumer for the P5 stream contract (fetch with ReadableStream parsing of `event:`/`data:` frames; abort on navigation), progressive rendering of text, tool result tables (DataTable from tool columns), charts from ChartSpec plus the referenced tool result (Recharts bar and line), expandable "how this was computed" from the computed_by part, refusal and error states, 429 cap message with resetAt. Tests: SSE frame parser, part-to-component mapping, chart data adapter.
+Finalized 2026-11-18 against the merged P7a code. Facts the prompt relies on (verify them, do not re-derive):
 
-## P7c: Web reports and activity (outline; finalize when P7b is merged)
+- `apps/web/src/lib/api/client.ts`: `apiFetch<T>(path, { parseEnvelope?, skipAuthRefresh?, ...RequestInit })`; `parseEnvelope: false` returns the raw `Response` after the 401 refresh-once handling, which is the hook for SSE and file downloads. `apiFetchWithMeta` returns `{ data, meta }`. `ApiError { code, message, status, details?, correlationId? }`.
+- `apps/web/src/components/shared/`: `DataTable<T>` (`columns: { id, header, cell(row), className? }[]`, `rows`, `getRowId`, `loading`, `error`, `emptyTitle`, `onRetry`, `pagination`), `PageHeader`, `Section`, `EmptyState`, `ErrorState`, `LoadingState`, `StatusBadge`, `DateRangeText`, `Money`, `Quantity`. `lib/query-keys.ts` already defines `datasets`, `chat`, `reports`, `audit` keys. `features/<area>/api.ts` is the fetch layer per feature; `features/chat/api.ts` and `features/datasets/api.ts` exist with list calls only.
+- Placeholder routes exist: `app/(app)/data/page.tsx`, `app/(app)/ask/page.tsx`. The `(app)` layout already gates auth and renders `AppShell`. Toasts are Sonner. UI primitives are shadcn (`@base-ui/react` based): badge, button, card, input, label.
+- Shared contracts: `packages/shared/src/datasets.ts` (`DatasetSummary`, `DatasetDetail` with `imports[]` and `sample`, `ImportSummary`, `importFileTypeSchema`, `createDatasetRequestSchema`, `updateDatasetRequestSchema` `{ name?, archive?: true }`), `packages/shared/src/chat.ts` (`ChatThread`, `ChatThreadDetail`, `ChatMessage`, `MessagePart` union, `ChartSpec`, `chatStreamEventSchema`, `FinishReason`).
+- API routes: `GET /datasets`, `GET /datasets/:id`, `POST /datasets` (ADMIN), `PATCH /datasets/:id` (ADMIN), `DELETE /datasets/:id` (ADMIN, refuses SEED), `POST /datasets/:id/activate`, `GET /datasets/active`, `GET /datasets/templates/:fileType` (raw CSV), `POST /datasets/:id/imports?fileType=` (ADMIN, multipart field `file`, returns `ImportSummary`). `GET /chat/threads`, `POST /chat/threads` `{ title? }` (409 `CONFLICT` without an active READY dataset), `GET /chat/threads/:id`, `PATCH /chat/threads/:id`, `DELETE /chat/threads/:id`, `POST /chat/threads/:id/messages` `{ content }` responding `text/event-stream` with `event:`/`data:` frames per `docs/architecture.md` section 9. Errors before the stream starts are normal JSON envelopes: 429 `AI_DAILY_CAP_EXCEEDED` (details `resetAt`), 429 throttler, 503 `AI_NOT_CONFIGURED`, 409 dataset not READY.
 
-Reports: list, generate for a week (default suggested by the API), status polling with TanStack Query refetchInterval while QUEUED/RUNNING, detail with rendered Markdown, download, retry when FAILED. Activity (ADMIN): this phase also adds the API read side in the audit module (`GET /audit/tool-calls` and `GET /audit/llm-calls` with filters user, dataset, tool, status, date range, pagination; `GET /audit/usage/daily` for tokens and cost per day). Users page (ADMIN): list, create, deactivate, reset password. Polish pass: empty/loading/error states everywhere, responsive checks, focus management. Tests: filter state to query params, usage chart adapter.
+```text
+Implement Phase P7b only. Read docs/srs.md 3.2, 3.3 and 4.7, docs/use-cases.md UC-03 to UC-07,
+docs/architecture.md sections 9 and 10, docs/decisions.md ADR-0021 and ADR-0028. Then inspect
+apps/web/src (lib/api, components/shared, features/*, app/(app)), packages/shared/src/datasets.ts
+and chat.ts, and the API controllers in apps/api/src/modules/datasets, ingest, and chat. The
+repository is the source of truth; the facts listed above docs/phases-and-prompts.md P7b must
+match what you find. If the API lacks something a screen needs, report the gap; do not invent
+endpoints or client-side workarounds.
 
-## P8a: Infrastructure (outline; ADR-0004 and ADR-0007 accepted)
+Goal: the Data and Ask pages work end to end against the running API: a user can browse and
+upload datasets, open a thread, ask a question, watch the answer stream, see tables and charts
+built from tool results, and expand how the answer was computed.
 
-Terraform under `infra/`: ECR repository (one image for api and worker), ECS cluster, two task definitions from the same image with different commands (`node dist/main.js`, `node dist/worker.js`), two services (api behind an ALB target group with health check `/api/v1/health`; worker with no load balancer and desired count 1), ALB + ACM certificate + HTTPS listener with HTTP redirect, security groups, IAM (task execution role, task role with Secrets Manager read), CloudWatch log groups, GitLab OIDC identity provider and a deploy role with least privilege, Secrets Manager entries for DATABASE_URL, DIRECT_URL, REDIS_URL, JWT_SECRET, AI_API_KEY. Provisioning notes for Neon (pooled and direct URLs, `pgbouncer=true`) and Redis (Upstash or ElastiCache Serverless). Production Dockerfile for apps/api (multi-stage, pnpm deploy, `prisma generate` at build, non-root). First deploy done manually from a local build to validate the infrastructure, then `prisma migrate deploy` as a one-off ECS task. Budget note and teardown procedure.
+Deliverables:
 
-## P8b: GitLab pipeline (outline)
+1. Data feature (features/datasets/):
+   - api.ts: add fetchDataset(id), createDataset, updateDataset (rename, archive), deleteDataset,
+     uploadImport(id, fileType, file) using FormData (multipart field `file`, query `fileType`;
+     do not set Content-Type by hand), and downloadTemplate(fileType) that fetches with
+     parseEnvelope false then createObjectURL / temporary anchor click (the route is
+     authenticated; never put the access token in a URL).
+   - /data: DataTable of datasets (name, source, StatusBadge, date range via DateRangeText, row
+     counts: products / sales lines, created). Row click opens /data/[id]. ADMIN sees "New
+     dataset" (dialog: name) and per-row Activate (READY only). Non-READY rows show why they
+     cannot be activated.
+   - /data/[id]: header with name, source, status, date range, rowCounts cards; "Set active"
+     button; sample tables (products, stores, sales lines) from detail.sample; import history
+     table from detail.imports (fileType, status, accepted, rejected, started, finished) with an
+     expandable rejected-samples list (row number and reason) and the import error when FAILED.
+     ADMIN only: Upload panel with the four file types in the order PRODUCTS, STORES, SALES,
+     INVENTORY, each with a template download link and a file input; after upload show the
+     ImportSummary inline (accepted, rejected, first rejected rows) and invalidate the detail and
+     list queries; Rename (inline or dialog); Archive (confirm); Delete (confirm; hidden for
+     SEED). Show a hint that SALES and INVENTORY need products and stores first (the API answers
+     409 otherwise; surface its message).
+   - Query keys from lib/query-keys.ts. Mutations invalidate datasets.list, datasets.detail(id),
+     and datasets.active when activation may have changed.
 
-`.gitlab-ci.yml` extended: build the api image tagged with the commit SHA, Trivy scan (CRITICAL/HIGH with fix), push to ECR via OIDC `id_tokens`, deploy job on `v*.*.*` tags with `when: manual` and `environment: production`, run `prisma migrate deploy` as a one-off ECS task before updating both services, wait for service stability, health verification against the public URL. Vercel project for `apps/web` with preview deployments per merge request and `NEXT_PUBLIC_API_URL` per environment. GitHub push mirror configured; README states where CI runs.
+2. Ask feature (features/chat/):
+   - api.ts: fetchThread(id), createThread({ title? }), renameThread, deleteThread, and
+     sendMessageStream(threadId, content, { signal, onEvent }) built on apiFetch with
+     parseEnvelope false: POST JSON, read response.body with a ReadableStream reader and a
+     TextDecoder, split on blank lines, parse `event:` and `data:` lines, validate each payload
+     with chatStreamEventSchema.safeParse and drop (and console.warn in development) anything
+     that fails validation. Resolve when message_end or error arrives or the stream closes.
+     Pre-stream HTTP errors are thrown as ApiError (the client already parses the envelope when
+     response.ok is false).
+   - A pure sse.ts module: frame parser that accepts chunks and yields complete events,
+     handling frames split across chunks and CRLF line endings. Unit-tested.
+   - A pure reduce-stream.ts: folds ChatStreamEvent[] into the same MessagePart[] shape the API
+     persists (text parts concatenated from text_delta, tool_call, tool_result, chart,
+     computed_by in arrival order) so a live stream and a reloaded thread render identically.
+     Unit-tested with a recorded event sequence.
+   - /ask: two-pane layout. Left: thread list (title, dataset name, lastMessageAt), New thread
+     button (disabled with a tooltip when no active READY dataset), rename and delete via a
+     small menu. Right: /ask/[threadId] shows the message list and a composer (textarea, Enter
+     sends, Shift+Enter newline, max 4000 characters with a counter, disabled while streaming,
+     Stop button aborts the AbortController). Navigating away aborts. New thread with no
+     messages shows the seven reference questions from docs/use-cases.md as clickable starters.
+   - Message rendering (features/chat/components/): MessageBubble for USER and ASSISTANT; the
+     ASSISTANT body maps parts to components: text (Markdown-lite: paragraphs and inline code
+     only, no raw HTML), tool_result OK -> ToolResultTable (DataTable from result.columns with
+     Money for number columns whose key contains "revenue", "amount" or "sales", Quantity for
+     "quantity", DateRangeText in a caption from meta.period and meta.storeScope, "showing N of
+     more" when meta.truncated), tool_result INVALID_ARGS or ERROR -> compact inline notice,
+     chart -> ToolChart (Recharts: bar and line per ChartSpec.type, xKey and yKeys from the spec,
+     data from the tool_result with the same callId, unit formatting from spec.unit),
+     computed_by -> collapsible "How this was computed" listing each call (tool name, args as
+     formatted JSON, row count, duration, status). Streaming shows a typing indicator until the
+     first text_delta.
+   - Finish and error states: finishReason refused -> subtle "Not answerable from this dataset"
+     tag; tool_limit -> "Stopped after the tool-call limit"; length -> "Answer was cut off";
+     stream error event -> inline error with code; pre-stream 429 AI_DAILY_CAP_EXCEEDED -> toast
+     and banner with resetAt formatted in the user's locale; 503 AI_NOT_CONFIGURED -> banner
+     explaining the server has no AI provider configured; 409 -> prompt to activate a dataset.
+   - After message_end, invalidate chat.thread(id) and chat.threads() so the persisted parts
+     and lastMessageAt replace the live state.
 
-## P9: Release (outline)
+3. Home: replace the recent-threads and recent-reports placeholders with real lists linking into
+   /ask/[id] and /reports/[id] (reports detail page arrives in P7c; link to /reports until then).
 
-README final, docs/deployment.md, demo script (5 minutes: login, demo dataset, three questions, report, activity), screenshots, CHANGELOG, tag v1.0.0.
+4. Dependencies: add recharts (current major). Do not add a Markdown library; the text part
+   renderer is intentionally minimal. Record the choice in an ADR.
+
+5. Tests (Vitest + Testing Library, jsdom, as in P7a): sse.ts parser (split frames, CRLF,
+   multiple events per chunk, invalid JSON dropped); reduce-stream.ts; ToolResultTable column
+   formatting choice; ToolChart data adapter (callId join, missing result -> no chart); Ask
+   composer behavior (Enter vs Shift+Enter, disabled while streaming, Stop aborts) with
+   sendMessageStream mocked; Data upload shows ImportSummary and invalidates queries (api
+   mocked); template download does not put the token in the URL.
+
+6. Docs: ADR for the SSE consumer (fetch + ReadableStream instead of EventSource, reason: POST
+   body and Authorization header) and for rendering tables and charts only from tool_result
+   parts. Update docs/architecture.md section 10 (web feature map) and docs/progress.md.
+   README: how to run web against the API and the demo flow for Data and Ask.
+
+Manual verification to provide: sign in as seed admin, open /data, open the demo dataset and
+confirm samples and counts; create a CSV dataset, upload products then stores then a sales file
+with two bad rows, confirm the summary and the READY badge; open /ask, create a thread, send
+"What were our top 10 selling products last month by revenue?" and confirm the sequence table,
+chart, narrative, computed-by; send "Predict next month's sales." and confirm the refusal tag;
+reload the thread and confirm it renders the same; set AI_DAILY_REQUEST_CAP=1 and confirm the
+429 banner.
+
+Constraints: follow .cursor/rules. No Reports detail, Activity, or Users pages (P7c). Do not
+change the API in this phase; report gaps instead.
+Stop after P7b and report per the workflow rule.
+```
+
+## P7c: Web reports, activity, users (fixed)
+
+Finalized 2026-11-18. This phase has an API half (audit read API) and a web half. Facts (verify):
+
+- `AuditService` only writes (`recordToolCall`, `recordLlmCall`). `ToolCallAudit` has `userId, datasetId, messageId?, reportId?, toolName, args, rowCount, durationMs, status, error?, correlationId, createdAt` with indexes on `createdAt` and `(userId, createdAt)`. `LlmCallAudit` has `userId, messageId?, reportId?, model, promptTokens, completionTokens, durationMs, costEstimate (Decimal 18,4), status, correlationId, createdAt` indexed on `(userId, createdAt)`.
+- Reports API: `GET /reports` (READY datasets, newest first), `POST /reports` `{ weekStart?, regenerate? }` for the caller's active dataset (200 existing DONE or newly queued), `GET /reports/:id` (`ReportDetail` with `kpis` and `contentMd`), `GET /reports/:id/download` (raw `text/markdown`), `POST /reports/:id/retry` (FAILED only). Shared contracts in `packages/shared/src/reports.ts` (`ReportSummary`, `ReportDetail`, `Kpis`, `createReportRequestSchema` requires a Monday).
+- Users API (ADMIN): `GET /users`, `POST /users` `{ email, role }` returns `TemporaryPasswordResponse`, `POST /users/:id/deactivate`, `POST /users/:id/reset-password`. Shared schemas in `packages/shared/src/auth.ts`.
+- Web: `lib/query-keys.ts` already has `audit.toolCalls(filters)`, `audit.llmCalls(filters)`, `audit.usageDaily()`. `apiFetchWithMeta` exists for paginated envelopes. Placeholder routes `app/(app)/reports/page.tsx` and `app/(app)/activity/page.tsx` exist. `nav-items.ts` hides Activity from VIEWER; there is no Users entry yet.
+- Envelope: `{ success, data, meta? }`. Existing list endpoints return arrays without pagination meta.
+
+```text
+Implement Phase P7c only. Read docs/srs.md 3.4, 3.5 (FR-AUDIT-1..4), 3.1 (FR-AUTH-5), 4.7,
+docs/use-cases.md UC-02, UC-08, UC-09, UC-10, docs/architecture.md sections 3, 8, 10, and
+docs/decisions.md ADR-0026, ADR-0028, plus the P7b ADRs. Inspect apps/api/src/modules/audit,
+reports, users and apps/web/src as they exist. The repository is the source of truth.
+
+Goal: Reports and Activity pages work end to end, admins can manage users from the web, and the
+audit tables become readable through a paginated, filtered admin API.
+
+Part A: API (apps/api)
+
+1. audit module read side (ADMIN only, @Roles('ADMIN') on the controller):
+   - GET /audit/tool-calls with query: userId?, datasetId?, toolName?, status?, source?
+     (derive: messageId set -> chat, reportId set -> report, neither -> debug), from?, to?
+     (ISO dates, inclusive on createdAt in UTC), page (default 1), pageSize (default 25, max
+     100), sort createdAt desc. Response rows: id, createdAt, user { id, email }, dataset { id,
+     name }, toolName, args, rowCount, durationMs, status, error, correlationId, messageId,
+     reportId, threadId (joined through message). Envelope meta: { page, pageSize, total }.
+   - GET /audit/llm-calls with query: userId?, status?, model?, from?, to?, page, pageSize.
+     Rows: id, createdAt, user, model, promptTokens, completionTokens, durationMs, costEstimate
+     (number), status, correlationId, messageId, reportId, threadId.
+   - GET /audit/usage/daily?from=&to= (default last 30 days ending at today UTC): one row per
+     day with requests, promptTokens, completionTokens, costEstimate, toolCalls, errors
+     (LlmCallAudit ERROR + ToolCallAudit ERROR). Grouped in SQL (Prisma groupBy or $queryRaw on
+     app tables, not the sandbox), filled with zero rows for days without activity.
+   - GET /audit/filters: distinct toolName values, models, and the users and datasets lists
+     needed to populate filter dropdowns (small, no pagination).
+   - Query DTOs as Zod in packages/shared/src/audit.ts (shared with the web filter form),
+     including the response row schemas and a paginatedMetaSchema. nestjs-zod DTOs in the API.
+   - Keep AuditService as the only Prisma access to the audit tables; add the read methods there
+     or in an AuditQueryService inside the same module. No cross-module Prisma.
+   - Unit tests: filter-to-Prisma-where mapping (dates inclusive, source derivation, pageSize
+     clamp), daily usage zero-fill, forbidden for VIEWER (guard test).
+
+2. Reports API additions only if the web needs them: a `GET /reports/suggested-week` returning
+   the default Monday the service already computes for the active dataset so the UI can show
+   "Generate for week of ..." before posting. Reuse the existing week-start helper; add a test.
+
+Part B: Web (apps/web)
+
+3. Reports feature (features/reports/):
+   - api.ts: fetchReport(id), createReport({ weekStart?, regenerate? }), retryReport(id),
+     downloadReport(id) (fetch with parseEnvelope false, createObjectURL, filename from the
+     Content-Disposition header), fetchSuggestedWeek().
+   - /reports: DataTable (dataset, week of, StatusBadge, created, finished, actions). "Generate
+     report" button opens a dialog pre-filled with the suggested Monday, a date input constrained
+     to Mondays (validate with createReportRequestSchema), and a Regenerate checkbox when a DONE
+     report already exists for that week. While any row is QUEUED or RUNNING, the list query uses
+     refetchInterval 3000; otherwise no polling. FAILED rows show the error and a Retry action.
+   - /reports/[id]: header (dataset, week, status, timing), KPI section rendered from
+     detail.kpis with the shared components (headline cards with Money and percentage change,
+     daily chart with Recharts from kpis.daily, tables for topSellers, decliningProducts,
+     categories, lowStock), then the narrative: render contentMd with the minimal Markdown
+     renderer from P7b extended to headings, lists, and tables (still no raw HTML). Download
+     button. Retry when FAILED. Poll detail every 3000 ms while QUEUED or RUNNING.
+
+4. Activity feature (features/audit/, ADMIN only; route guarded client-side by role and the API
+   returns 403 anyway):
+   - /activity with three tabs: Tool calls, Model calls, Usage.
+   - Tool calls: filter bar (user, dataset, tool, status, source, date range) bound to URL search
+     params so a filtered view is shareable; DataTable with pagination from envelope meta; row
+     expand shows args as formatted JSON, error, correlationId, and links to the thread
+     (/ask/[threadId]) or report (/reports/[reportId]).
+   - Model calls: filter bar (user, model, status, date range); table with tokens, duration, cost
+     (Money with 4 decimals), status; same links.
+   - Usage: date range (default 30 days); summary cards (requests, tokens, cost, tool calls,
+     errors) and a Recharts bar chart of cost per day with a line for requests; table below.
+   - A pure filters.ts: URL search params <-> typed filter object (Zod from shared audit.ts),
+     unit-tested both directions.
+
+5. Users feature (features/users/, ADMIN only): add a Users nav item with roles ['ADMIN'];
+   /users lists users (email, role, active, created) with Create (dialog: email, role; show the
+   temporary password once in a copyable field with a warning that it will not be shown again),
+   Deactivate (confirm; disabled for self and shows the API's last-admin error), Reset password
+   (confirm; same one-time display).
+
+6. Polish pass across all pages: consistent PageHeader usage, loading skeletons for lists and
+   detail pages, EmptyState copy per page, ErrorState with correlationId and retry, focus moves
+   to dialog titles on open and returns on close, keyboard navigation for tabs and menus, table
+   overflow on tablet widths, document titles per route.
+
+7. Tests: audit filters URL mapping; reports polling turns off when nothing is QUEUED/RUNNING
+   (mocked timers); Markdown renderer headings/lists/tables and HTML escaping; users create
+   dialog shows the temporary password once; API tests from Part A.
+
+8. Docs: ADR for the audit read API shape (pagination meta, source derivation, groupBy for
+   usage) and for client-side role gating being cosmetic (API enforces). Update
+   docs/architecture.md sections 3 and 10, docs/progress.md, README (Activity and Users).
+
+Manual verification to provide: generate a report from /reports and watch the status move to
+DONE; open it, confirm KPI cards and narrative; download the Markdown; stop the worker and
+confirm a new report stays QUEUED with polling visible in the network tab, start the worker and
+confirm DONE; open /activity, filter tool calls to the thread used in P7b and follow the link
+back to the thread; check Usage for today; as ADMIN create a VIEWER user, sign in as that user
+in a private window and confirm /activity and /users are not in the nav and return 403 if typed.
+
+Constraints: follow .cursor/rules. No scheduling, email, or PDF. No infrastructure changes.
+Stop after P7c and report per the workflow rule.
+```
+
+## P8a: Infrastructure (outline; finalize when P7c is merged; ADR-0004 and ADR-0007 accepted)
+
+Before writing the prompt, re-check ADR-0007 cost assumptions and decide hosted Redis (Upstash vs ElastiCache Serverless) and whether the web goes to Vercel as planned.
+
+Scope: `infra/` Terraform with remote state (S3 + DynamoDB lock) and two workspaces (`demo`, later `prod`): ECR repository (one image for api and worker, lifecycle policy keeps last 10), ECS cluster, two task definitions from the same image with different commands (`node dist/main.js`, `node dist/worker.js`), two services (api behind an ALB target group with health check `/api/v1/health`, desired 1; worker without a load balancer, desired 1, can be scaled to 0), ALB + ACM certificate (DNS validation on a Route 53 zone or external DNS) + HTTPS listener with HTTP redirect, security groups (ALB 443 in; api from ALB only; worker egress only), IAM (task execution role; task role with Secrets Manager read on the app prefix), CloudWatch log groups with 14-day retention, GitLab OIDC identity provider and a deploy role scoped to the project path with least privilege (ECR push, ECS update-service, run-task for migrations, PassRole), Secrets Manager entries for `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`, `JWT_SECRET`, `AI_API_KEY`, `CORS_ORIGIN`. Provisioning notes for Neon (pooled URL with `pgbouncer=true` for `DATABASE_URL`, direct URL for `DIRECT_URL`) and Redis. Production Dockerfile for `apps/api` (multi-stage: pnpm fetch, build shared and api, `prisma generate`, `pnpm deploy --prod`, distroless or `node:24-slim` non-root, `HEALTHCHECK` not needed on ECS). `.dockerignore`. `COOKIE_SECURE=true` and `LOG_PRETTY=false` in task env. First deploy done manually: build and push locally, `terraform apply`, run `prisma migrate deploy` as a one-off ECS task, `db:seed` once, verify `/api/v1/health/ready`. `docs/deployment.md` with the budget estimate and the teardown procedure (`terraform destroy` keeps Neon and Redis). Tests: `terraform validate` and `tflint` in CI; a smoke script that curls health and login.
+
+## P8b: GitLab pipeline and web hosting (outline; finalize when P8a is merged)
+
+`.gitlab-ci.yml` extended with stages `package` and `deploy`: build the api image tagged `sha-<commit>` with BuildKit cache, Trivy scan (CRITICAL/HIGH with available fix fails), push to ECR via OIDC `id_tokens` (no stored AWS keys), deploy job only on `v*.*.*` tags with `when: manual`, `environment: production`, and `resource_group: production` so one deploy runs at a time; the deploy runs `prisma migrate deploy` as a one-off ECS task and waits for it, updates both services to the new image digest (never `:latest`), waits for service stability, then verifies `/api/v1/health/ready` and the login page over the public URL. Rollback documented as re-running the deploy job for the previous tag. Vercel project for `apps/web` connected to the GitHub mirror (or GitLab integration), `API_URL` per environment pointing at the ALB hostname, preview deployments per merge request, production on `main`. Push mirror from GitLab to GitHub configured; README states where CI runs and links the pipeline. Terraform `plan` on merge requests and `apply` manual on `main` as a separate pipeline file under `infra/`.
+
+## P9: Release (outline; finalize when P8b is merged)
+
+README final (what, stack, architecture diagram, run locally, deploy pointers, CI badge), `docs/deployment.md` final, `CHANGELOG.md` from v0.1.0 to v1.0.0 by phase, demo script (5 minutes: login, demo dataset, three questions, report, activity), screenshots in `docs/screenshots/`, a short architecture walkthrough section for interviews (why tools-only, why Postgres, why NestJS, what EIH is), SRS acceptance checklist (section 7) ticked with evidence, tag `v1.0.0` by the owner.
 
 ---
 
@@ -541,3 +764,4 @@ README final, docs/deployment.md, demo script (5 minutes: login, demo dataset, t
 
 - 2026-09-16: initial version written before scaffold (pre-P0).
 - 2026-11-07: P0 to P4 marked done (merged to `develop`). P5 finalized against the merged code: adds a shared Redis module, a project-owned SSE event contract in `packages/shared`, server-side chart mapping, `AiService.generateText` for P6, and the eval script layout. P6 and P7a promoted from outline to fixed. P7c now also carries the audit read API. Backlog extended with items deferred during P2 and P3.
+- 2026-11-18: P5, P6, P7a marked done (merged to `develop`). P7b and P7c finalized against the merged web foundation and API contracts: P7b owns the SSE consumer (fetch + ReadableStream), stream-to-parts reducer, tool-result tables and Recharts charts, Data upload flow; P7c owns the audit read API (paginated, filtered, daily usage), Reports UI with polling, Activity tabs, Users admin page, and the polish pass. P8a, P8b, P9 outlines expanded with concrete scope (remote state, OIDC deploy role, resource groups, Vercel wiring, release checklist).
