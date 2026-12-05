@@ -1,12 +1,11 @@
-import { EmptyState, PageHeader } from "@/components/shared";
+import { EmptyState } from "@/components/shared";
 
-export default function AskPlaceholderPage() {
+export default function AskIndexPage() {
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader title="Ask" description="Chat with tool-backed answers arrives in P7b." />
+    <div className="flex h-full items-center justify-center p-6">
       <EmptyState
-        title="Coming in P7b"
-        description="Threads, streaming answers, tables, and charts will live here."
+        title="Select a thread"
+        description="Choose a conversation on the left, or create a new thread."
       />
     </div>
   );

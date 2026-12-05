@@ -14,7 +14,7 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)                          |
 | P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)                          |
 | P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)                          |
-| P7b   | `feature/web-data-and-ask`         | Next        | Prompt fixed 2026-11-18; see phases-and-prompts.md       |
+| P7b   | `feature/web-data-and-ask`         | In review   | Data + Ask streaming UI                                  |
 | P7c   | `feature/web-reports-and-activity` | Not started | Prompt fixed; audit read API + Reports/Activity/Users UI |
 | P8a   | `chore/infra-terraform`            | Not started | Outline expanded; confirm Redis host + cost at start     |
 | P8b   | `ci/gitlab-pipeline`               | Not started | Outline expanded                                         |
@@ -243,5 +243,29 @@ ADR-0028 (session restore + `(app)` route-group protection).
 
 ### Open items
 
-- Data upload / Ask streaming: P7b (prompt fixed).
 - Reports detail + Activity audit UI + Users admin page: P7c (prompt fixed; includes audit read API).
+
+## P7b: Web data and ask
+
+### What shipped
+
+- Data: list + detail (`/data`, `/data/[id]`), create/rename/archive/delete (ADMIN), activate, CSV upload with ImportSummary, authenticated template download via Bearer (no token in URL).
+- Ask: two-pane `/ask` + `/ask/[threadId]`; `sendMessageStream` (fetch + ReadableStream); `sse.ts` + `reduce-stream.ts` matching API part order; MessageBubble with Markdown-lite, ToolResultTable, ToolChart (Recharts), computed_by panel; composer Enter/Shift+Enter/Stop; starters from use-cases; 429/503/409 banners.
+- Home links recent threads to `/ask/[id]` and reports to `/reports`.
+- Vitest: SSE parser, reduce-stream, column format, chart join, composer, upload summary + query invalidation, template download URL safety, stream pre-HTTP errors.
+
+### Manual verification to perform
+
+1. Sign in as seed admin; open `/data`, open Demo Restaurant Group; confirm samples and row counts.
+2. Create a CSV dataset; upload PRODUCTS → STORES → SALES (with two bad rows); confirm ImportSummary and READY.
+3. Open `/ask`, new thread; ask top-10 last month by revenue; confirm table, chart, narrative, computed-by. Ask “Predict next month's sales.”; confirm refusal tag. Reload thread; confirm same render.
+4. Set `AI_DAILY_REQUEST_CAP=1`, send a second question; confirm 429 toast/banner with resetAt.
+
+### Decisions recorded
+
+ADR-0029 (SSE via fetch + ReadableStream), ADR-0030 (tool-backed tables/charts + Markdown-lite).
+
+### Open items / gaps
+
+- `ChatMessage` does not persist `finishReason`; after reload the refusal tag is inferred from narrative text when no tools ran. Live streams still show the tag from `message_end`.
+- Reports detail at `/reports/[id]` remains P7c (Home links to `/reports` for now).

@@ -342,3 +342,23 @@ Decision:
 - Authenticated UI lives under the Next.js `(app)` route group. That group's client layout waits for restore, redirects to `/login` when anonymous, and otherwise renders `AppShell`. Public routes (`/login`, `/health`) sit outside the group. Role-aware nav hides Activity (and future user management) for non-ADMIN roles.
 
 Reason: Same-origin rewrite (ADR-0010) + cookie refresh matches the API security model without exposing tokens to JS storage. A client layout gate is enough for v1 SPA-style pages; middleware JWT checks would need the access token in a cookie or a BFF session, which we deliberately avoid. Shared refresh coalescing prevents stampedes after expiry.
+
+## ADR-0029 Chat SSE consumer: fetch + ReadableStream (not EventSource)
+
+Status: Accepted (P7b)
+
+Decision: The Ask client consumes `POST /chat/threads/:id/messages` with `apiFetch(..., { parseEnvelope: false })`, then reads `response.body` through a `ReadableStream` reader + `TextDecoder`. A pure `sse.ts` parser reassembles `event:` / `data:` frames across chunks (including CRLF). Payloads are validated with `chatStreamEventSchema.safeParse`; invalid frames are dropped (and `console.warn` in development). `EventSource` is not used.
+
+Reason: The message route is an authenticated POST with a JSON body and an `Authorization` header. Browser `EventSource` only supports GET and cannot attach a Bearer token or request body. Same-origin rewrite keeps cookies available for refresh, but the access token still must travel on the request header.
+
+## ADR-0030 Tool-backed tables/charts and Markdown-lite
+
+Status: Accepted (P7b)
+
+Decision:
+
+- Tables and charts render only from `tool_result` / `chart` message parts. Chart series are joined to the matching `tool_result` by `callId`. Model text never supplies table numbers.
+- Charts use Recharts (`bar` / `line`) driven by `ChartSpec`. No chart library beyond Recharts.
+- ASSISTANT prose uses a tiny Markdown-lite renderer (paragraphs + inline `` `code` `` only). No Markdown library is added.
+
+Reason: NFR/AI safety requires numbers and charts to come from allowlisted tool output. Keeping prose rendering minimal avoids XSS from raw HTML and avoids a heavy dependency for a surface that intentionally forbids markdown tables.
