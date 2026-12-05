@@ -393,7 +393,7 @@ Persistence: the USER row is written first, then an empty ASSISTANT row (its id 
 
 Message parts and the stream events share payload schemas so the web renders a live stream and a reloaded thread with the same components.
 
-## 10. Web feature map (P7a done; P7b / P7c next)
+## 10. Web feature map (P7a–P7b done; P7c next)
 
 ```text
 apps/web/src/
@@ -401,9 +401,9 @@ apps/web/src/
     login/                      (done) login form
     health/                     (done) API health probe via rewrite
     (app)/                      (done) auth gate + AppShell
-      page.tsx                  (done) Home: active dataset, Ask CTA, recent threads/reports placeholders
-      data/                     (P7b) list + [id] detail/upload
-      ask/                      (P7b) thread list + [threadId] streaming conversation
+      page.tsx                  (done) Home: active dataset, Ask CTA, recent threads → /ask/[id], reports → /reports
+      data/                     (done) list + [id] detail/upload/rename/archive/delete
+      ask/                      (done) thread list + [threadId] streaming conversation
       reports/                  (P7c) list + [id] detail/download/retry with polling
       activity/                 (P7c) tool calls / model calls / usage tabs (ADMIN)
       users/                    (P7c) ADMIN user management
@@ -411,13 +411,13 @@ apps/web/src/
     api/                        (done) apiFetch, apiFetchWithMeta, refresh-once, ApiError, in-memory token
     query-keys.ts               (done) auth, datasets, chat, reports, audit keys
     format.ts                   (done) Money/Quantity/locale from NEXT_PUBLIC_*
-  components/shared/            (done) DataTable, PageHeader, Section, Empty/Error/Loading, StatusBadge, DateRangeText, Money, Quantity
+  components/shared/            (done) DataTable (+ onRowClick), PageHeader, Section, Empty/Error/Loading, StatusBadge, DateRangeText, Money, Quantity
   features/
     auth/                       (done) AuthProvider, login form
     shell/                      (done) AppShell, nav (Activity ADMIN-only), dataset switcher, user menu
-    home/                       (done) Home; (P7b) wire real recent threads/reports links
-    datasets/                   (done) list + activate; (P7b) detail, create, upload, archive, delete, template download
-    chat/                       (done) fetchChatThreads only; (P7b) SSE consumer, reduce-stream, message parts UI, charts
+    home/                       (done) Home with linked recent threads/reports
+    datasets/                   (done) list, detail, create, upload, archive, delete, template download, activate
+    chat/                       (done) SSE consumer, reduce-stream, message parts UI, Recharts, composer
     reports/                    (done) fetchReports list; (P7c) create/retry/download/detail + polling
     audit/                      (P7c) Activity filters + tables + usage chart
     users/                      (P7c) create / deactivate / reset-password
@@ -425,10 +425,10 @@ apps/web/src/
 
 ### P7b client rules (SSE and tool-backed UI)
 
-- Chat streaming uses `apiFetch(..., { parseEnvelope: false })` then a `ReadableStream` reader. `EventSource` is not used: the message route is POST with a JSON body and a Bearer header.
+- Chat streaming uses `apiFetch(..., { parseEnvelope: false })` then a `ReadableStream` reader (ADR-0029). `EventSource` is not used: the message route is POST with a JSON body and a Bearer header.
 - A pure `sse.ts` parser yields complete `event`/`data` frames across chunk boundaries; payloads are validated with `chatStreamEventSchema`.
-- A pure `reduce-stream.ts` folds live events into the same `MessagePart[]` the API persists, so a live answer and a reloaded thread share one renderer.
-- Tables and charts render only from `tool_result` parts (plus `chart` specs). Model text never supplies numbers for tables. Charts use Recharts (`bar` / `line`) with data joined by `callId`.
+- A pure `reduce-stream.ts` folds live events into the same `MessagePart[]` the API persists (`parts-from-events.ts`), so a live answer and a reloaded thread share one renderer.
+- Tables and charts render only from `tool_result` parts (plus `chart` specs) (ADR-0030). Model text never supplies numbers for tables. Charts use Recharts (`bar` / `line`) with data joined by `callId`.
 - Authenticated CSV template downloads fetch with `parseEnvelope: false` and `createObjectURL`. The access token is never placed in a URL.
 
 ### P7c client rules (reports, activity, users)

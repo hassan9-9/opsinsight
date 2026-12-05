@@ -88,11 +88,21 @@ Then open:
 
 | URL                                       | What                                 |
 | ----------------------------------------- | ------------------------------------ |
-| http://localhost:3000                     | Web app                              |
+| http://localhost:3000                     | Web app (login → shell)              |
+| http://localhost:3000/data                | Datasets list / upload               |
+| http://localhost:3000/ask                 | Ask threads + streaming answers      |
 | http://localhost:3000/health              | Web page calling the API via rewrite |
 | http://localhost:4000/api/v1/health       | API liveness                         |
 | http://localhost:4000/api/v1/health/ready | API readiness (Postgres, Redis)      |
 | http://localhost:4000/docs                | Swagger UI (non-production only)     |
+
+### Web against the API (Data + Ask demo)
+
+1. `pnpm docker:up`, configure `apps/api/.env` and `apps/web/.env.local` (`API_URL=http://localhost:4000`), then `pnpm db:deploy` / `pnpm db:seed` as needed.
+2. Run `pnpm dev:api` and `pnpm dev:web` (or `pnpm dev`). Set `AI_API_KEY` on the API for real Ask answers.
+3. Sign in with the seed admin. Open **Data**, open **Demo Restaurant Group**, confirm samples and counts.
+4. Optionally create a CSV dataset and upload **PRODUCTS → STORES → SALES/INVENTORY** (templates download from the detail page). SALES/INVENTORY need products and stores first.
+5. Activate a READY dataset (header switcher or Data). Open **Ask**, create a thread, try a reference question such as “What were our top 10 selling products last month by revenue?” — expect table, chart, narrative, and “How this was computed”. Try “Predict next month's sales.” for a refusal.
 
 Readiness reports `degraded` with per-dependency reasons when Postgres or Redis is unreachable; the
 process stays up so the failure is visible instead of a crash loop. The Postgres check runs

@@ -31,6 +31,7 @@ type DataTableProps<T> = {
   onRetry?: () => void;
   pagination?: DataTablePagination;
   className?: string;
+  onRowClick?: (row: T) => void;
 };
 
 export function DataTable<T>({
@@ -44,6 +45,7 @@ export function DataTable<T>({
   onRetry,
   pagination,
   className,
+  onRowClick,
 }: DataTableProps<T>) {
   if (loading) {
     return <LoadingState label="Loading table…" />;
@@ -85,7 +87,25 @@ export function DataTable<T>({
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={getRowId(row)} className="border-t border-border">
+              <tr
+                key={getRowId(row)}
+                className={cn(
+                  "border-t border-border",
+                  onRowClick && "cursor-pointer hover:bg-muted/40",
+                )}
+                tabIndex={onRowClick ? 0 : undefined}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onRowClick(row);
+                        }
+                      }
+                    : undefined
+                }
+              >
                 {columns.map((column) => (
                   <td key={column.id} className={cn("px-3 py-2 align-middle", column.className)}>
                     {column.cell(row)}

@@ -104,7 +104,7 @@ export function HomePage() {
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Recent questions" description="Filled by Ask in P7b.">
+        <Section title="Recent questions" description="Latest Ask threads.">
           {threadsQuery.isLoading ? (
             <LoadingState />
           ) : threadsQuery.isError ? (
@@ -119,7 +119,7 @@ export function HomePage() {
           ) : recentThreads.length === 0 ? (
             <EmptyState
               title="No questions yet"
-              description="Start a conversation from Ask once that page ships."
+              description="Start a conversation from Ask."
               action={
                 <Link
                   href="/ask"
@@ -132,18 +132,23 @@ export function HomePage() {
           ) : (
             <ul className="divide-y divide-border rounded-xl border border-border">
               {recentThreads.map((thread) => (
-                <li key={thread.id} className="px-4 py-3 text-sm">
-                  <p className="font-medium">{thread.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {thread.datasetName ?? thread.datasetId}
-                  </p>
+                <li key={thread.id}>
+                  <Link
+                    href={`/ask/${thread.id}`}
+                    className="block px-4 py-3 text-sm hover:bg-muted/40"
+                  >
+                    <p className="font-medium">{thread.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {thread.datasetName ?? thread.datasetId}
+                    </p>
+                  </Link>
                 </li>
               ))}
             </ul>
           )}
         </Section>
 
-        <Section title="Recent reports" description="Filled by Reports in P7c.">
+        <Section title="Recent reports" description="Detail pages arrive in P7c.">
           {reportsQuery.isLoading ? (
             <LoadingState />
           ) : reportsQuery.isError ? (
@@ -171,17 +176,19 @@ export function HomePage() {
           ) : (
             <ul className="divide-y divide-border rounded-xl border border-border">
               {recentReports.map((report) => (
-                <li
-                  key={report.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium">Week of {report.weekStart}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {report.datasetName ?? report.datasetId}
-                    </p>
-                  </div>
-                  <StatusBadge kind="report" status={report.status} />
+                <li key={report.id}>
+                  <Link
+                    href="/reports"
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/40"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium">Week of {report.weekStart}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {report.datasetName ?? report.datasetId}
+                      </p>
+                    </div>
+                    <StatusBadge kind="report" status={report.status} />
+                  </Link>
                 </li>
               ))}
             </ul>
