@@ -9,7 +9,7 @@ OpsInsight complements the [Enterprise Integration Hub](https://github.com/hassa
 which owns live SQL Server connectivity. OpsInsight owns the question layer. The two do not share
 a database; an EIH connector is a post-v1 item.
 
-Status: **Phase P6 (reports and jobs) on `feature/reports-and-jobs`**. See [`docs/progress.md`](docs/progress.md).
+Status: **Phase P7c (Reports, Activity, Users) on `feature/web-reports-and-activity`**. See [`docs/progress.md`](docs/progress.md).
 
 ## Tech stack
 
@@ -91,6 +91,9 @@ Then open:
 | http://localhost:3000                     | Web app (login → shell)              |
 | http://localhost:3000/data                | Datasets list / upload               |
 | http://localhost:3000/ask                 | Ask threads + streaming answers      |
+| http://localhost:3000/reports             | Weekly reports (generate / detail)   |
+| http://localhost:3000/activity            | Audit activity (ADMIN)               |
+| http://localhost:3000/users               | User management (ADMIN)              |
 | http://localhost:3000/health              | Web page calling the API via rewrite |
 | http://localhost:4000/api/v1/health       | API liveness                         |
 | http://localhost:4000/api/v1/health/ready | API readiness (Postgres, Redis)      |
@@ -103,6 +106,8 @@ Then open:
 3. Sign in with the seed admin. Open **Data**, open **Demo Restaurant Group**, confirm samples and counts.
 4. Optionally create a CSV dataset and upload **PRODUCTS → STORES → SALES/INVENTORY** (templates download from the detail page). SALES/INVENTORY need products and stores first.
 5. Activate a READY dataset (header switcher or Data). Open **Ask**, create a thread, try a reference question such as “What were our top 10 selling products last month by revenue?” — expect table, chart, narrative, and “How this was computed”. Try “Predict next month's sales.” for a refusal.
+6. Start `pnpm dev:worker`. Open **Reports**, generate for the suggested week, wait until DONE, open the detail (KPI cards + narrative), and download the Markdown.
+7. As ADMIN open **Activity** (filter tool calls / usage) and **Users** (create a VIEWER; confirm the temporary password is shown once).
 
 Readiness reports `degraded` with per-dependency reasons when Postgres or Redis is unreachable; the
 process stays up so the failure is visible instead of a crash loop. The Postgres check runs

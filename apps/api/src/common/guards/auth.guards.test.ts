@@ -89,3 +89,18 @@ describe("RolesGuard", () => {
     expect(guard.canActivate(httpContext("closed", undefined, "VIEWER"))).toBe(true);
   });
 });
+
+describe("RolesGuard audit ADMIN routes (P7c)", () => {
+  const guard = new RolesGuard(new Reflector());
+
+  it("forbids VIEWER on ADMIN audit handlers", () => {
+    expect(() => guard.canActivate(httpContext("admin", undefined, "VIEWER"))).toThrow(
+      AppException,
+    );
+    try {
+      guard.canActivate(httpContext("admin", undefined, "VIEWER"));
+    } catch (error) {
+      expect(error).toMatchObject({ code: "FORBIDDEN" });
+    }
+  });
+});

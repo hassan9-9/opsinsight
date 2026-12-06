@@ -1,4 +1,9 @@
-import { isApiSuccess, type ApiResponse, type LoginResponse } from "@opsinsight/shared";
+import {
+  isApiSuccess,
+  type ApiMeta,
+  type ApiResponse,
+  type LoginResponse,
+} from "@opsinsight/shared";
 
 import { ApiError } from "./errors";
 import { getAccessToken, setAccessToken } from "./token";
@@ -13,7 +18,7 @@ export type ApiFetchOptions = RequestInit & {
   parseEnvelope?: boolean;
 };
 
-type EnvelopeResult<T> = { data: T; meta?: ApiResponse<T> extends { meta?: infer M } ? M : never };
+export type EnvelopeResult<T> = { data: T; meta?: ApiMeta };
 
 let refreshPromise: Promise<string> | null = null;
 
@@ -232,7 +237,7 @@ export async function apiFetchWithMeta<T>(
     });
   }
 
-  return { data: body.data, meta: body.meta as EnvelopeResult<T>["meta"] };
+  return { data: body.data, meta: body.meta };
 }
 
 /** Reset shared refresh state between tests. */

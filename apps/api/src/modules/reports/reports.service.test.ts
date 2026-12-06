@@ -51,6 +51,17 @@ describe("ReportsService create upsert / dedupe", () => {
     expect(queue.add).not.toHaveBeenCalled();
   });
 
+  it("suggestedWeek returns defaultWeekStart for the active dataset", async () => {
+    const service = new ReportsService(prisma as never, datasets as never, queue as never);
+    const result = await service.suggestedWeek("u1");
+    expect(result).toEqual({
+      weekStart: "2025-12-22",
+      datasetId: "ds-1",
+      datasetName: "Demo",
+      dateTo: "2025-12-31",
+    });
+  });
+
   it("re-queues a FAILED report", async () => {
     prisma.report.findUnique.mockResolvedValue({
       id: "r2",

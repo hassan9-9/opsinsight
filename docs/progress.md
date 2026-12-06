@@ -4,21 +4,21 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 ## Phase status
 
-| Phase | Branch                             | Status      | Notes                                                    |
-| ----- | ---------------------------------- | ----------- | -------------------------------------------------------- |
-| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)                          |
-| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)                          |
-| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)                          |
-| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)                          |
-| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)                          |
-| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)                          |
-| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)                          |
-| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)                          |
-| P7b   | `feature/web-data-and-ask`         | In review   | Data + Ask streaming UI                                  |
-| P7c   | `feature/web-reports-and-activity` | Not started | Prompt fixed; audit read API + Reports/Activity/Users UI |
-| P8a   | `chore/infra-terraform`            | Not started | Outline expanded; confirm Redis host + cost at start     |
-| P8b   | `ci/gitlab-pipeline`               | Not started | Outline expanded                                         |
-| P9    | `docs/v1-release`                  | Not started | Outline expanded                                         |
+| Phase | Branch                             | Status      | Notes                                                |
+| ----- | ---------------------------------- | ----------- | ---------------------------------------------------- |
+| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)                      |
+| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)                      |
+| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)                      |
+| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)                      |
+| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)                      |
+| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)                      |
+| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)                      |
+| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)                      |
+| P7b   | `feature/web-data-and-ask`         | In review   | Data + Ask streaming UI                              |
+| P7c   | `feature/web-reports-and-activity` | In review   | Audit read API + Reports/Activity/Users UI           |
+| P8a   | `chore/infra-terraform`            | Not started | Outline expanded; confirm Redis host + cost at start |
+| P8b   | `ci/gitlab-pipeline`               | Not started | Outline expanded                                     |
+| P9    | `docs/v1-release`                  | Not started | Outline expanded                                     |
 
 ## Checkpoint 2026-11-18 (after P7a)
 
@@ -268,4 +268,30 @@ ADR-0029 (SSE via fetch + ReadableStream), ADR-0030 (tool-backed tables/charts +
 ### Open items / gaps
 
 - `ChatMessage` does not persist `finishReason`; after reload the refusal tag is inferred from narrative text when no tools ran. Live streams still show the tag from `message_end`.
-- Reports detail at `/reports/[id]` remains P7c (Home links to `/reports` for now).
+
+## P7c: Web reports, activity, users
+
+### What shipped
+
+- API: ADMIN audit read (`GET /audit/tool-calls`, `/llm-calls`, `/usage/daily`, `/filters`) with shared `packages/shared/src/audit.ts`, pagination meta, source derivation, usage zero-fill. `GET /reports/suggested-week`.
+- Web Reports: list with 3s polling while QUEUED/RUNNING, generate dialog (Monday + regenerate), detail KPIs + Markdown narrative, download, retry.
+- Web Activity (ADMIN): Tool / Model / Usage tabs; URL-bound filters; expandable tool-call details with thread/report links; usage cards + composed chart.
+- Web Users (ADMIN): list, create (one-time temp password banner), deactivate, reset password. Nav item ADMIN-only.
+- Markdown-lite extended for headings, lists, tables (still no raw HTML).
+- Vitest: audit filter URL mapping, reports polling helpers, Markdown renderer, users create password display; API audit-query + suggestedWeek + VIEWER forbidden.
+
+### Manual verification to perform
+
+1. `/reports` → Generate → watch QUEUED/RUNNING → DONE; open detail (KPI cards + narrative); Download Markdown.
+2. Stop worker; generate another week; confirm stays QUEUED with network polling every 3s; start worker → DONE.
+3. `/activity` → filter tool calls to a P7b thread; follow link back to `/ask/[threadId]`; check Usage for today.
+4. As ADMIN create a VIEWER; private window as VIEWER: Activity/Users hidden; typing `/activity` or `/users` yields empty/admin-required UI and API 403 on audit/users calls.
+
+### Decisions recorded
+
+ADR-0031 (audit read API shape), ADR-0032 (client role gating is cosmetic).
+
+### Open items / gaps
+
+- `UserResponse` has no `createdAt`; Users table shows email/role/active only (API would need a field add to show Created).
+- No scheduling, email, or PDF (v1.1).

@@ -13,6 +13,7 @@ export const appNavItems: NavItem[] = [
   { href: "/ask", label: "Ask" },
   { href: "/reports", label: "Reports" },
   { href: "/activity", label: "Activity", roles: ["ADMIN"] },
+  { href: "/users", label: "Users", roles: ["ADMIN"] },
 ];
 
 export function navItemsForRole(role: UserRole): NavItem[] {

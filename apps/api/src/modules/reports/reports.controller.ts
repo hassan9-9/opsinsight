@@ -25,7 +25,12 @@ import type { Response } from "express";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { RawResponse } from "../../common/decorators/raw-response.decorator";
 import type { AuthenticatedUser } from "../../common/guards/authenticated-user";
-import { CreateReportRequestDto, ReportDetailDto, ReportSummaryDto } from "./reports.dto";
+import {
+  CreateReportRequestDto,
+  ReportDetailDto,
+  ReportSummaryDto,
+  SuggestedWeekResponseDto,
+} from "./reports.dto";
 import { ReportsService } from "./reports.service";
 
 @ApiTags("reports")
@@ -40,6 +45,17 @@ export class ReportsController {
   @ApiOkResponse({ type: ReportSummaryDto, isArray: true })
   list(): ReturnType<ReportsService["list"]> {
     return this.reports.list();
+  }
+
+  @Get("suggested-week")
+  @ApiOperation({
+    summary: "Default Monday for the caller's active READY dataset (before posting a report)",
+  })
+  @ApiOkResponse({ type: SuggestedWeekResponseDto })
+  suggestedWeek(
+    @CurrentUser() user: AuthenticatedUser,
+  ): ReturnType<ReportsService["suggestedWeek"]> {
+    return this.reports.suggestedWeek(user.id);
   }
 
   @Post()
