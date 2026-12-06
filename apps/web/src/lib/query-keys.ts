@@ -28,4 +28,8 @@ export const queryKeys = {
       [...queryKeys.audit.all, "llm-calls", filters] as const,
     usageDaily: () => [...queryKeys.audit.all, "usage-daily"] as const,
   },
+  users: {
+    all: ["users"] as const,
+    list: () => [...queryKeys.users.all, "list"] as const,
+  },
 } as const;

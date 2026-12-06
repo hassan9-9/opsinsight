@@ -362,3 +362,25 @@ Decision:
 - ASSISTANT prose uses a tiny Markdown-lite renderer (paragraphs + inline `` `code` `` only). No Markdown library is added.
 
 Reason: NFR/AI safety requires numbers and charts to come from allowlisted tool output. Keeping prose rendering minimal avoids XSS from raw HTML and avoids a heavy dependency for a surface that intentionally forbids markdown tables.
+
+## ADR-0031 Audit read API shape (pagination meta, source, usage groupBy)
+
+Status: Accepted (P7c)
+
+Decision:
+
+- Admin-only `GET /audit/tool-calls` and `GET /audit/llm-calls` return `{ success: true, data: rows, meta: { page, pageSize, total } }` (envelope already supports passthrough when `success` is present).
+- Tool-call `source` is derived: `messageId` set → `chat`; else `reportId` set → `report`; else `debug`. Filters use the same predicates.
+- Date filters `from`/`to` are inclusive UTC calendar days on `createdAt`. `pageSize` defaults to 25 and clamps at 100.
+- `GET /audit/usage/daily` aggregates with SQL `date_trunc` on `app` audit tables and zero-fills missing days in the requested range (default last 30 UTC days).
+- Shared Zod contracts live in `packages/shared/src/audit.ts` and drive both Nest DTOs and the Activity filter form.
+
+Reason: Paginated admin lists need stable meta without inventing a second response shape. Deriving source from FK presence avoids a stored column. Zero-fill keeps charts continuous for empty days.
+
+## ADR-0032 Client role gating is cosmetic
+
+Status: Accepted (P7c)
+
+Decision: The web hides Activity and Users nav (and shows empty states on those routes) for non-ADMIN roles. Authorization remains on the API via global `RolesGuard` + `@Roles('ADMIN')`. A VIEWER who types `/activity` or `/users` still receives HTTP 403 from the API if they call those endpoints.
+
+Reason: SPA route guards improve UX but are not a security boundary. Keeping enforcement on the server matches ADR-0017 / the existing auth model and avoids duplicating permission logic.

@@ -64,12 +64,13 @@ src/
     tools/                      (done) tool.types (AnalyticalTool, ToolContext), tool.registry (7 tools), tools.service (validate, run, audit),
                                        period.ts (presets vs dateTo), result.ts (row cap), sql/ (builders, fragments, query-runner with statement_timeout),
                                        tools/*.tool.ts, tools.controller (ADMIN debug, non-prod)
-    audit/                      (done) AuditService.recordToolCall + recordLlmCall; (P7c) read API (tool-calls, llm-calls, usage/daily, filters) + shared audit.ts
+    audit/                      (done) AuditService writes; AuditQueryService + AuditController ADMIN reads
+                                       (tool-calls, llm-calls, usage/daily, filters); shared audit.ts
     ai/                         (done) AiToolAdapter, PromptBuilder, BudgetGuard, ChartMapper, AiService.streamAnswer / generateText
     chat/                       (done) threads CRUD, POST messages as SSE (@RawResponse), USER then empty ASSISTANT persistence with parts
     reports/                    (done) ReportsQueueModule, ReportsModule (HTTP producer), ReportsWorkerModule (processor),
-                                       week-start, kpi-assembly, markdown template, retry/download;
-                                       (P7c optional) GET /reports/suggested-week for the UI default Monday
+                                       week-start, kpi-assembly, markdown template, retry/download,
+                                       GET /reports/suggested-week
   seed/                         (done) demo catalog, patterns, run.ts
   eval/                         (done) reference-questions.ts + eval:questions runner (not part of vitest or CI)
 ```
@@ -79,7 +80,7 @@ Dependency rules:
 - `chat` and `reports` depend on `ai` and `tools`. `ai` never depends on `chat` or `reports`.
 - `tools` is the only module that builds SQL for the sandbox schema. It never imports `ai`.
 - `ingest` is the only module that writes to sandbox tables.
-- `audit` is written by `tools` and `ai` through an injected `AuditService`; read by an admin controller (P7c).
+- `audit` is written by `tools` and `ai` through an injected `AuditService`; read by `AuditController` (ADMIN only).
 - `redis/` is infrastructure, like `prisma/`: modules receive the client through DI and never create their own (health migrates to it in P5).
 - Controllers stay thin: validate (DTO pipe), call service, return. Services hold logic. Prisma access lives in the owning module's repository or service; no cross-module raw Prisma on another module's tables.
 - Exceptions are `AppException` with a stable `code`; the filter maps them to the envelope. New codes in P5: `AI_NOT_CONFIGURED` (503), `AI_DAILY_CAP_EXCEEDED` (429), `AI_PROVIDER_ERROR`, `AI_TIMEOUT` (stream `error` event, not HTTP status, because headers are already sent).
@@ -393,7 +394,7 @@ Persistence: the USER row is written first, then an empty ASSISTANT row (its id 
 
 Message parts and the stream events share payload schemas so the web renders a live stream and a reloaded thread with the same components.
 
-## 10. Web feature map (P7a–P7b done; P7c next)
+## 10. Web feature map (P7a–P7c done)
 
 ```text
 apps/web/src/
@@ -401,26 +402,26 @@ apps/web/src/
     login/                      (done) login form
     health/                     (done) API health probe via rewrite
     (app)/                      (done) auth gate + AppShell
-      page.tsx                  (done) Home: active dataset, Ask CTA, recent threads → /ask/[id], reports → /reports
+      page.tsx                  (done) Home: active dataset, Ask CTA, recent threads → /ask/[id], reports → /reports/[id]
       data/                     (done) list + [id] detail/upload/rename/archive/delete
       ask/                      (done) thread list + [threadId] streaming conversation
-      reports/                  (P7c) list + [id] detail/download/retry with polling
-      activity/                 (P7c) tool calls / model calls / usage tabs (ADMIN)
-      users/                    (P7c) ADMIN user management
+      reports/                  (done) list + [id] detail/download/retry with polling
+      activity/                 (done) tool calls / model calls / usage tabs (ADMIN)
+      users/                    (done) ADMIN user management
   lib/
     api/                        (done) apiFetch, apiFetchWithMeta, refresh-once, ApiError, in-memory token
-    query-keys.ts               (done) auth, datasets, chat, reports, audit keys
+    query-keys.ts               (done) auth, datasets, chat, reports, audit, users keys
     format.ts                   (done) Money/Quantity/locale from NEXT_PUBLIC_*
   components/shared/            (done) DataTable (+ onRowClick), PageHeader, Section, Empty/Error/Loading, StatusBadge, DateRangeText, Money, Quantity
   features/
     auth/                       (done) AuthProvider, login form
-    shell/                      (done) AppShell, nav (Activity ADMIN-only), dataset switcher, user menu
+    shell/                      (done) AppShell, nav (Activity + Users ADMIN-only), dataset switcher, user menu
     home/                       (done) Home with linked recent threads/reports
     datasets/                   (done) list, detail, create, upload, archive, delete, template download, activate
-    chat/                       (done) SSE consumer, reduce-stream, message parts UI, Recharts, composer
-    reports/                    (done) fetchReports list; (P7c) create/retry/download/detail + polling
-    audit/                      (P7c) Activity filters + tables + usage chart
-    users/                      (P7c) create / deactivate / reset-password
+    chat/                       (done) SSE consumer, reduce-stream, message parts UI, Recharts, composer; Markdown-lite (+ headings/lists/tables)
+    reports/                    (done) list, generate dialog, detail KPIs + narrative, download, retry, 3s polling
+    audit/                      (done) Activity filters (URL), tables, usage chart
+    users/                      (done) create / deactivate / reset-password (one-time temp password display)
 ```
 
 ### P7b client rules (SSE and tool-backed UI)
@@ -435,5 +436,5 @@ apps/web/src/
 
 - Reports list and detail poll every 3 s while any visible report is `QUEUED` or `RUNNING`, then stop.
 - Activity filters live in the URL search params (shareable) and map through Zod schemas in `packages/shared/src/audit.ts`.
-- Client-side role gating (nav, route) is cosmetic; the API enforces `@Roles('ADMIN')` on audit and users routes.
-- Paginated audit lists use `apiFetchWithMeta` and the envelope `meta: { page, pageSize, total }` shape introduced in this phase.
+- Client-side role gating (nav, route) is cosmetic (ADR-0032); the API enforces `@Roles('ADMIN')` on audit and users routes.
+- Paginated audit lists use `apiFetchWithMeta` and the envelope `meta: { page, pageSize, total }` shape (ADR-0031).

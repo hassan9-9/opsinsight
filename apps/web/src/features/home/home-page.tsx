@@ -178,7 +178,7 @@ export function HomePage() {
               {recentReports.map((report) => (
                 <li key={report.id}>
                   <Link
-                    href="/reports"
+                    href={`/reports/${report.id}`}
                     className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/40"
                   >
                     <div className="min-w-0">

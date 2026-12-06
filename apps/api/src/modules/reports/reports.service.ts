@@ -1,6 +1,6 @@
 import { InjectQueue } from "@nestjs/bullmq";
 import { Injectable } from "@nestjs/common";
-import type { ReportDetail, ReportSummary } from "@opsinsight/shared";
+import type { ReportDetail, ReportSummary, SuggestedWeekResponse } from "@opsinsight/shared";
 import { Queue } from "bullmq";
 
 import { AppException } from "../../common/errors/app.exception";
@@ -97,6 +97,22 @@ export class ReportsService {
 
     await this.enqueue(withJobId.id);
     return toReportSummary(withJobId);
+  }
+
+  async suggestedWeek(userId: string): Promise<SuggestedWeekResponse> {
+    const { dataset } = await this.datasets.active(userId);
+    if (!dataset) {
+      throw AppException.conflict("Activate a READY dataset before requesting a report");
+    }
+    if (!dataset.dateTo) {
+      throw AppException.conflict("Active dataset has no date range");
+    }
+    return {
+      weekStart: defaultWeekStart(dataset.dateTo),
+      datasetId: dataset.id,
+      datasetName: dataset.name,
+      dateTo: dataset.dateTo,
+    };
   }
 
   async list(): Promise<ReportSummary[]> {
