@@ -4,21 +4,29 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 ## Phase status
 
-| Phase | Branch                             | Status      | Notes                                                |
-| ----- | ---------------------------------- | ----------- | ---------------------------------------------------- |
-| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)                      |
-| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)                      |
-| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)                      |
-| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)                      |
-| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)                      |
-| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)                      |
-| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)                      |
-| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)                      |
-| P7b   | `feature/web-data-and-ask`         | In review   | Data + Ask streaming UI                              |
-| P7c   | `feature/web-reports-and-activity` | In review   | Audit read API + Reports/Activity/Users UI           |
-| P8a   | `chore/infra-terraform`            | Not started | Outline expanded; confirm Redis host + cost at start |
-| P8b   | `ci/gitlab-pipeline`               | Not started | Outline expanded                                     |
-| P9    | `docs/v1-release`                  | Not started | Outline expanded                                     |
+| Phase | Branch                             | Status      | Notes                              |
+| ----- | ---------------------------------- | ----------- | ---------------------------------- |
+| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)    |
+| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)    |
+| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)    |
+| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)    |
+| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)    |
+| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)    |
+| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)    |
+| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)    |
+| P7b   | `feature/web-data-and-ask`         | Done        | Merged to `develop` (`465f075`)    |
+| P7c   | `feature/web-reports-and-activity` | Done        | Merged to `develop` (`ff29cd2`)    |
+| P8a   | `chore/infra-terraform`            | Next        | Prompt fixed 2026-12-09 (ADR-0033) |
+| P8b   | `ci/gitlab-pipeline`               | Not started | Outline; finalize after P8a merges |
+| P9    | `docs/v1-release`                  | Not started | Outline; finalize after P8b merges |
+
+## Checkpoint 2026-12-09 (after P7c)
+
+- `develop` carries P0 to P7c; v1 features are complete locally. `main` still lags; no `v*` tag; nothing deployed yet.
+- Deployment shape confirmed: ECS Fargate (api, worker, one-off migrate task) behind an HTTPS ALB, Next.js on Vercel, AWS in Terraform, Neon Postgres, ElastiCache Valkey. Recorded in ADR-0033; ADR-0004 accepted; `docs/architecture.md` section 7 rewritten.
+- P8a prompt fixed. Gaps found in the code that P8a closes: `prisma` CLI is a devDependency (the image could not run migrations), `trust proxy` is hard-coded to 1 (behind Vercel and the ALB every user would share the Vercel edge IP for login and chat throttling), no Dockerfile or `infra/`, and a header-only `cookies.txt` is tracked at the root.
+- To verify in P8b through the Vercel URL: CSV uploads larger than 5 MB pass the external rewrite, and Ask streams without buffering.
+- Inputs Hassan provides at P8a start: AWS admin profile, a domain for the API, Neon account, AI key with a provider spending limit, budget alert email.
 
 ## Checkpoint 2026-11-18 (after P7a)
 

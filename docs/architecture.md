@@ -42,7 +42,7 @@ flowchart TB
 
 ## 3. NestJS module map
 
-Status markers: (done) exists on `develop` after P7a; (P7b) / (P7c) planned.
+Status markers: (done) exists on `develop` after P7c. P8a adds only `TRUST_PROXY_HOPS` to `config/` and `main.ts`; everything else in P8 is outside `src/` (`apps/api/Dockerfile`, `infra/`, `scripts/deploy/`, `.gitlab-ci.yml`).
 
 ```text
 src/
@@ -338,19 +338,64 @@ Upload (multipart, size-limited) -> stream-parse CSV -> validate each row with Z
 - Evaluation: the seven reference questions in `use-cases.md` live in `src/eval/reference-questions.ts` with the expected tool per question. `pnpm --filter @opsinsight/api eval:questions` runs them against the demo dataset with a real provider and fails on a wrong tool choice or a refusal that still produced numbers. Not part of vitest or CI. P4 already covers the five tool-backed questions as SQL integration tests.
 - Not configured: without `AI_API_KEY` the API boots in development and the message route returns 503 `AI_NOT_CONFIGURED`; production refuses to boot. Reports (P6) still complete with KPI sections and a fixed note instead of a narrative.
 
-## 7. Deployment view (proposed; decision in `decisions.md` ADR-0006 and ADR-0007)
+## 7. Deployment view (decided: ADR-0004, ADR-0006, ADR-0007, ADR-0033; built in P8a/P8b)
+
+```mermaid
+flowchart LR
+  browser([Browser])
+  subgraph vercel [Vercel]
+    web[Nextjs_web]
+  end
+  subgraph aws [AWS eu-central-1, Terraform infra/demo]
+    alb[ALB_HTTPS_ACM]
+    subgraph pub [Public subnets, inbound from ALB only]
+      api[ECS_api]
+      worker[ECS_worker]
+      migrate[ECS_migrate_one_off]
+    end
+    subgraph priv [Private subnets]
+      redis[(ElastiCache_Valkey)]
+    end
+    ecr[ECR]
+    sm[Secrets_Manager]
+    cw[CloudWatch_Logs]
+  end
+  neon[(Neon_Postgres)]
+  llm[LLM_provider]
+  browser -->|"HTTPS, same-origin /api/*"| web
+  web -->|"external rewrite, HTTPS"| alb
+  alb --> api
+  api --> redis
+  worker --> redis
+  api --> neon
+  worker --> neon
+  migrate -->|"DIRECT_URL"| neon
+  api --> llm
+  worker --> llm
+```
 
 ```text
 Developer -> GitLab (primary) --push mirror--> GitHub (portfolio, read-only)
-GitLab CI: quality -> test -> build images -> scan -> push (ECR) -> deploy (tag-triggered, manual approval)
+GitLab CI (P8b): install -> quality -> test -> build -> package (image, Trivy, ECR via OIDC)
+                 -> deploy on v*.*.* tag, manual: migrate task -> api + worker -> smoke -> Vercel prod
+Terraform: applied from the developer machine in v1; CI runs fmt/validate/tflint only
 
-Web:    Vercel (Next.js) with preview deployments per merge request
-API:    AWS ECS Fargate service (api) behind ALB, HTTPS via ACM
-Worker: AWS ECS Fargate service (worker), no public port
-DB:     Neon PostgreSQL (pooled URL runtime, direct URL migrations); RDS swap is config-only
-Redis:  Upstash Redis (v1) or ElastiCache Serverless; in-task Redis container acceptable for demo
-IaC:    Terraform for ECR, ECS, ALB, IAM (OIDC trust for GitLab), secrets in AWS Secrets Manager
+Web:     Vercel. Previews per merge request (Git integration); production from the tag pipeline.
+         API_URL is the API domain; /api/* is an external rewrite (120 s to first byte, then streams).
+API:     ECS Fargate service, 0.5 vCPU / 1 GB, ALB target /api/v1/health, idle timeout 120 s (SSE).
+Worker:  ECS Fargate service, 0.25 vCPU / 0.5 GB, no load balancer, stopTimeout 120 s; desired 0..1.
+Migrate: one-off ECS task from the same image, `prisma migrate deploy`; only task with DIRECT_URL.
+DB:      Neon (AWS eu-central-1): pooled DATABASE_URL at runtime, direct DIRECT_URL for migrations
+         and the one-time seed from a developer machine. RDS swap stays config-only.
+Redis:   ElastiCache Valkey, one t4g.micro node, TLS (rediss://), maxmemory-policy noeviction.
+Secrets: one Secrets Manager JSON secret; values put by CLI, never in Terraform state.
+Images:  ECR opsinsight-api, immutable tags sha-<commit> and vX.Y.Z; task definitions pin digests.
+Network: no NAT; tasks in public subnets with public IPs, inbound only from the ALB security group.
+Proxy:   TRUST_PROXY_HOPS=2 (Vercel edge, ALB) so req.ip and throttling see the client.
+Cost:    about $75/month while running (ADR-0033); AWS Budgets alert; terraform destroy to tear down.
 ```
+
+Runbooks, Neon setup, the cost table, and secret rotation live in `docs/deployment.md` (P8a).
 
 Local development: Docker Compose with Postgres and Redis; `pnpm dev` runs web + API on the host, and `pnpm dev:worker` (or `pnpm dev:all`) runs the BullMQ worker. Same as EIH's "Postgres in Docker, app on host" loop, plus Redis.
 

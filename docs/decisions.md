@@ -43,7 +43,7 @@ Reason: same reasoning as EIH ADR-0002 and its deployment doc; the adapter setup
 
 ## ADR-0004 Hosted Postgres: Neon for the demo environment, RDS remains a config swap
 
-Status: Proposed (confirm before Phase 8)
+Status: Accepted (2026-12-09, confirmed for P8a; Neon project in AWS eu-central-1, see ADR-0033)
 
 Decision: Local development uses Postgres in Docker Compose (as in EIH). The deployed demo environment uses Neon. The application depends only on `DATABASE_URL` (pooled) and `DIRECT_URL` (migrations), so moving to Amazon RDS later is configuration, not code.
 
@@ -68,7 +68,7 @@ Status: Accepted
 
 Decision: Redis 7 (Docker locally) with BullMQ via `@nestjs/bullmq`. One queue `reports` in v1. Worker runs from the same image in worker mode.
 
-Reason: report generation calls the LLM and several queries; it should not block an HTTP request and needs retries and idempotency. BullMQ is the standard Node choice and teaches queue semantics (job ids, backoff, concurrency, graceful shutdown). Hosted Redis for the demo: Upstash (cheap) or ElastiCache Serverless; an in-task Redis container is acceptable for a demo because report jobs are idempotent and re-triggerable.
+Reason: report generation calls the LLM and several queries; it should not block an HTTP request and needs retries and idempotency. BullMQ is the standard Node choice and teaches queue semantics (job ids, backoff, concurrency, graceful shutdown). Hosted Redis for the demo: Upstash (cheap) or ElastiCache Serverless; an in-task Redis container is acceptable for a demo because report jobs are idempotent and re-triggerable. Resolved 2026-12-09 by ADR-0033: ElastiCache Valkey (single node, `noeviction`) inside the Terraform stack.
 
 ## ADR-0006 GitLab as primary code host and CI, GitHub as push mirror
 
@@ -92,7 +92,7 @@ Alternative rejected: stay on GitHub and vary only the deployment target. Kept a
 
 ## ADR-0007 Deployment target: containers on ECS Fargate with Terraform, web on Vercel
 
-Status: Accepted (2026-09-16). Cost and task sizing to be re-checked at P8a.
+Status: Accepted (2026-09-16). Re-confirmed 2026-12-09; topology, cost, and sizing refined in ADR-0033.
 
 Decision: API and worker run as two ECS Fargate services (images in ECR, secrets in AWS Secrets Manager) behind an ALB with ACM TLS. Infrastructure is defined in Terraform. Next.js runs on Vercel with preview deployments per merge request. Deploys are triggered from `vX.Y.Z` tags in GitLab CI with a manual approval step, authenticating to AWS via GitLab OIDC (no long-lived keys, same principle as EIH).
 
@@ -384,3 +384,35 @@ Status: Accepted (P7c)
 Decision: The web hides Activity and Users nav (and shows empty states on those routes) for non-ADMIN roles. Authorization remains on the API via global `RolesGuard` + `@Roles('ADMIN')`. A VIEWER who types `/activity` or `/users` still receives HTTP 403 from the API if they call those endpoints.
 
 Reason: SPA route guards improve UX but are not a security boundary. Keeping enforcement on the server matches ADR-0017 / the existing auth model and avoids duplicating permission logic.
+
+## ADR-0033 Demo deployment topology for v1 (refines ADR-0007)
+
+Status: Accepted (2026-12-09, P8 re-baseline). P8a and P8b record their own ADRs for anything that deviates while implementing.
+
+Context: Hassan confirmed ECS Fargate for the API and worker, Vercel for Next.js, and Terraform for AWS. Before writing the P8a prompt, the remaining open choices (Redis host, network layout, where secrets live, who applies Terraform, how production web ships) needed to be fixed so the prompt does not invent them.
+
+Decision:
+
+- Region: one variable, default `eu-central-1`, with the Neon project in the same AWS region. Vercel's edge proxies the rewrite, so the web region is not pinned.
+- One environment (`demo`), one Terraform root `infra/demo/` with files split by concern and no custom modules. A separate `infra/bootstrap/` creates the S3 state bucket. State locking uses S3-native `use_lockfile` (Terraform >= 1.10), not a DynamoDB table.
+- Network: no NAT gateway. ECS tasks run in public subnets with public IPs and a security group that accepts traffic only from the ALB security group (the worker accepts nothing). ElastiCache sits in private subnets reachable only from the api and worker security groups.
+- Redis: ElastiCache Valkey, one `cache.t4g.micro` node, TLS in transit, encrypted at rest, custom parameter group with `maxmemory-policy noeviction` because BullMQ must not lose keys. No AUTH token in v1; the security group is the boundary.
+- Secrets: one Secrets Manager secret (JSON keys `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `AI_API_KEY`). Terraform creates the secret without a value; values are put with the AWS CLI, so they never appear in Terraform state, tfvars, or the repository. ECS injects keys with `valueFrom` through the execution role. The task role has no permissions.
+- Tasks: one image, three task definitions (api, worker, migrate). Only the migrate task receives `DIRECT_URL`. Migrations run as a one-off ECS task before services update. The demo seed runs once from a developer machine against Neon's direct URL, so `tsx` stays out of the image.
+- Ownership of task definitions: Terraform creates the first revision; deploy scripts register later revisions pinned to the image digest. Services use `ignore_changes = [task_definition]` so `terraform apply` does not roll back a release.
+- Terraform runs from Hassan's machine in v1. CI only formats, validates, and lints it. CI gets two narrow OIDC roles: push to ECR (develop, main, tags) and deploy (tags only).
+- Web: Vercel Git integration for merge-request previews only. Production web deploys from the GitLab tag pipeline with the Vercel CLI, so the API and web ship from the same tag, matching the "deploys from tags only" rule. Previews use the demo API.
+- Proxy hops: production sets `TRUST_PROXY_HOPS=2` (Vercel edge, then ALB) so `req.ip` and the throttler see the client.
+- Cost guard: AWS Budgets alert, desired counts can drop to 0, and `terraform destroy` is the documented teardown (Neon and the state bucket survive).
+
+Rough monthly cost while running (verify with the AWS pricing calculator at P8a): ALB about $20, API task 0.5 vCPU / 1 GB about $18, worker 0.25 vCPU / 0.5 GB about $9, ElastiCache `t4g.micro` about $13, public IPv4 addresses about $15, Secrets Manager, ECR, and logs a few dollars. About $75 a month in total, close to zero when torn down. Neon free tier and Vercel Hobby are $0.
+
+Trade-offs:
+
+- Public-subnet tasks save about $35 a month in NAT cost but give tasks public IPs. Inbound is still closed by security groups; a production environment would use private subnets with NAT or VPC endpoints (backlog).
+- No Redis AUTH relies on network isolation alone. Acceptable for a demo holding only queue state and counters; RBAC user is backlog.
+- The Vercel CLI deploy needs a long-lived Vercel token (no inbound OIDC). It is a masked, protected GitLab variable usable only on protected tags, and is rotated on a schedule.
+- Applying Terraform by hand is less automated than plan/apply in CI, but avoids giving CI an admin-level role in v1.
+- The ALB is publicly reachable, so the API can be called without going through Vercel. Auth, CORS, and throttling still apply; an origin-verify header is backlog.
+
+Alternatives rejected for v1: Upstash Redis (outside the AWS/Terraform story, and BullMQ polling burns per-command quotas), ElastiCache Serverless (cluster-mode endpoint requires BullMQ hash-tag prefixes), NAT gateway, Terraform workspaces for a second environment that does not exist yet, Vercel production on push to `main`.
