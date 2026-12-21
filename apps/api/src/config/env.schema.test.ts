@@ -46,4 +46,22 @@ describe("validateEnv", () => {
       /DATABASE_URL/,
     );
   });
+
+  it("defaults TRUST_PROXY_HOPS to 1 and rejects out-of-bounds values", () => {
+    expect(validateEnv(valid).TRUST_PROXY_HOPS).toBe(1);
+    expect(validateEnv({ ...valid, TRUST_PROXY_HOPS: "2" }).TRUST_PROXY_HOPS).toBe(2);
+    expect(validateEnv({ ...valid, TRUST_PROXY_HOPS: "0" }).TRUST_PROXY_HOPS).toBe(0);
+    expect(validateEnv({ ...valid, TRUST_PROXY_HOPS: "5" }).TRUST_PROXY_HOPS).toBe(5);
+    expect(() => validateEnv({ ...valid, TRUST_PROXY_HOPS: "-1" })).toThrow(/TRUST_PROXY_HOPS/);
+    expect(() => validateEnv({ ...valid, TRUST_PROXY_HOPS: "6" })).toThrow(/TRUST_PROXY_HOPS/);
+  });
+
+  it("accepts rediss:// REDIS_URL (ElastiCache TLS)", () => {
+    expect(
+      validateEnv({
+        ...valid,
+        REDIS_URL: "rediss://master.example.cache.amazonaws.com:6379",
+      }).REDIS_URL,
+    ).toMatch(/^rediss:/);
+  });
 });

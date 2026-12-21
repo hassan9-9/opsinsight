@@ -9,7 +9,7 @@ OpsInsight complements the [Enterprise Integration Hub](https://github.com/hassa
 which owns live SQL Server connectivity. OpsInsight owns the question layer. The two do not share
 a database; an EIH connector is a post-v1 item.
 
-Status: **Phase P7c (Reports, Activity, Users) on `feature/web-reports-and-activity`**. See [`docs/progress.md`](docs/progress.md).
+Status: **Phase P8a (infra + first deploy) on `chore/infra-terraform`**. See [`docs/progress.md`](docs/progress.md) and [`docs/deployment.md`](docs/deployment.md).
 
 ## Tech stack
 
@@ -28,11 +28,15 @@ Architecture, requirements, and decisions live in [`docs/`](docs/).
 
 ```text
 apps/
-  api/            NestJS API (src/modules/<area>, src/common, src/config)
+  api/            NestJS API (Dockerfile, src/modules/<area>, src/common, src/config)
   web/            Next.js app (src/app, src/features, src/components/ui)
 packages/
   shared/         Types and Zod schemas shared by api and web
-docs/             SRS, use cases, architecture, ADRs, phases and prompts, progress
+infra/
+  bootstrap/      S3 remote-state bucket (apply once)
+  demo/           ECS/ALB/ECR/Valkey/IAM/OIDC (demo environment)
+scripts/deploy/   Manual first-deploy scripts (reused by P8b)
+docs/             SRS, architecture, ADRs, deployment, phases, progress
 .cursor/rules/    Project rules for the AI pair programmer
 docker-compose.yml  Local Postgres and Redis
 .gitlab-ci.yml    CI skeleton (install, quality, test, build)
@@ -190,6 +194,16 @@ Root (run across the workspace):
 | `pnpm docker:up`    | Start Postgres and Redis                             |
 | `pnpm docker:down`  | Stop them (volumes kept)                             |
 | `pnpm docker:logs`  | Follow container logs                                |
+
+Demo deploy (Git Bash; see [`docs/deployment.md`](docs/deployment.md)):
+
+| Script                                   | Description                          |
+| ---------------------------------------- | ------------------------------------ |
+| `./scripts/deploy/build-and-push.sh`     | Build amd64 image and push to ECR    |
+| `./scripts/deploy/register-task-defs.sh` | Pin task defs to an image digest     |
+| `./scripts/deploy/run-migrations.sh`     | One-off ECS migrate task             |
+| `./scripts/deploy/update-services.sh`    | Roll api + worker services           |
+| `./scripts/deploy/smoke.sh`              | Health + login smoke against API_URL |
 
 Run the CI gates locally before pushing:
 

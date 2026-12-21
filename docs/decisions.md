@@ -416,3 +416,22 @@ Trade-offs:
 - The ALB is publicly reachable, so the API can be called without going through Vercel. Auth, CORS, and throttling still apply; an origin-verify header is backlog.
 
 Alternatives rejected for v1: Upstash Redis (outside the AWS/Terraform story, and BullMQ polling burns per-command quotas), ElastiCache Serverless (cluster-mode endpoint requires BullMQ hash-tag prefixes), NAT gateway, Terraform workspaces for a second environment that does not exist yet, Vercel production on push to `main`.
+
+## ADR-0034 Production API image and P8a deploy mechanics
+
+Status: Accepted (P8a)
+
+Decision:
+
+- One multi-stage Dockerfile (`apps/api/Dockerfile`, context = repository root) builds a `linux/amd64` image from `node:24-bookworm-slim` (glibc) so `bcrypt` and Prisma engines load. Runtime user is `node`. No image `HEALTHCHECK` (ALB checks the API; ECS restarts a crashed worker).
+- Build uses Corepack `pnpm@11.15.1`, `pnpm fetch`, offline filtered install, builds `@opsinsight/shared` then `@opsinsight/api`, then `pnpm --filter @opsinsight/api deploy --prod /out`. Workspace package injection uses `injectWorkspacePackages: true` in `pnpm-workspace.yaml` (not `--legacy`).
+- `prisma` moves from `devDependencies` to `dependencies` so `./node_modules/.bin/prisma migrate deploy` works in the image. `tsx` stays dev-only; the demo seed runs from a laptop against Neon `DIRECT_URL`.
+- `TRUST_PROXY_HOPS` (0..5, default 1) replaces the hard-coded Express trust-proxy value. ECS sets `2` (Vercel edge, then ALB) so `req.ip` and the throttler see the client.
+- BullMQ connections enable `tls: {}` when `REDIS_URL` uses the `rediss:` scheme (ElastiCache transit encryption).
+- Terraform matches ADR-0033. Practical choices recorded here:
+  - Hassan’s demo applies in `ap-south-1` with domain `api.opsier.com` (Namecheap registration, Route 53 DNS hosting). The Terraform `region` default remains `eu-central-1`.
+  - First apply keeps ECS desired counts at `0` until an image digest exists; deploy scripts register revisions and scale services up.
+  - Migrate task command is `./node_modules/.bin/prisma migrate deploy` (path verified as the `pnpm deploy` CLI entry).
+  - Neon URLs omit `pgbouncer=true` because Prisma 7 talks through `@prisma/adapter-pg`.
+
+Reason: Keeps the production image minimal and reproducible, makes migrations a first-class container command, and closes the proxy-hop and TLS Redis gaps that would break throttling and BullMQ against the demo topology.

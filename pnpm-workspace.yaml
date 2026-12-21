@@ -2,6 +2,9 @@ packages:
   - "apps/*"
   - "packages/*"
 
+# Required for `pnpm deploy` of a workspace package into a production image (ADR-0034).
+injectWorkspacePackages: true
+
 # pnpm blocks postinstall build scripts unless allowlisted. Only native/binary packages we rely on.
 allowBuilds:
   "@swc/core": true
