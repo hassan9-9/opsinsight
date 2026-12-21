@@ -35,7 +35,8 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix(API_PREFIX);
   app.enableShutdownHooks();
   // Behind Vercel rewrites / an ALB the client IP and protocol arrive in X-Forwarded-* headers.
-  app.set("trust proxy", 1);
+  // Production sets TRUST_PROXY_HOPS=2 (Vercel edge, then ALB) so req.ip and the throttler see the client.
+  app.set("trust proxy", config.get("TRUST_PROXY_HOPS"));
 
   if (!config.isProduction) {
     const document = SwaggerModule.createDocument(

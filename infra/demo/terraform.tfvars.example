@@ -1,0 +1,29 @@
+# Copy to terraform.tfvars (gitignored). No secrets belong in this file.
+#
+# Account: 099579547317
+# Domain: opsier.com (registered at Namecheap; DNS hosting moves to Route 53)
+# Neon project: OPSINSIGHT (rapid-surf-95844883) — use pooled + direct URLs in Secrets Manager only
+
+region          = "ap-south-1"
+api_domain_name = "api.opsier.com"
+
+# After creating the Route 53 public hosted zone for opsier.com and updating Namecheap
+# nameservers to the Route 53 NS set, paste the zone ID here so ACM + alias are automated.
+# Leave empty on the first apply if the zone is not ready; then add ACM CNAMEs manually.
+route53_zone_id = ""
+
+# P8a proves the rewrite path with a local Next.js app. P8b switches this to the Vercel URL.
+web_origin = "http://localhost:3000"
+
+# First apply: keep desired counts at 0 until an image exists in ECR, then deploy scripts
+# register revisions and scale services up (or re-apply with counts 1).
+image_tag            = "placeholder"
+api_desired_count    = 0
+worker_desired_count = 0
+
+gitlab_project_path = "hassan.abunaser10/opsinsight"
+budget_limit_usd    = 100
+budget_email        = "hassan.abunaser10@gmail.com"
+
+ai_model             = "gpt-4o-mini"
+ai_daily_request_cap = 50

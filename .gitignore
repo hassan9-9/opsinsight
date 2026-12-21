@@ -36,5 +36,13 @@ infra/**/.terraform/
 infra/**/*.tfstate
 infra/**/*.tfstate.backup
 infra/**/*.tfvars
-!infra/**/*.example.tfvars
+!infra/**/*.tfvars.example
+infra/**/backend.hcl
+infra/**/*.tfplan
+# Uncommitted Secrets Manager payload (never commit)
+secrets.demo.json
+**/secrets.demo.json
+
+# Local curl cookie jars (never commit)
+cookies*.txt
 

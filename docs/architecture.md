@@ -346,7 +346,7 @@ flowchart LR
   subgraph vercel [Vercel]
     web[Nextjs_web]
   end
-  subgraph aws [AWS eu-central-1, Terraform infra/demo]
+  subgraph aws [AWS region var, default eu-central-1; demo ap-south-1]
     alb[ALB_HTTPS_ACM]
     subgraph pub [Public subnets, inbound from ALB only]
       api[ECS_api]
@@ -385,14 +385,17 @@ Web:     Vercel. Previews per merge request (Git integration); production from t
 API:     ECS Fargate service, 0.5 vCPU / 1 GB, ALB target /api/v1/health, idle timeout 120 s (SSE).
 Worker:  ECS Fargate service, 0.25 vCPU / 0.5 GB, no load balancer, stopTimeout 120 s; desired 0..1.
 Migrate: one-off ECS task from the same image, `prisma migrate deploy`; only task with DIRECT_URL.
-DB:      Neon (AWS eu-central-1): pooled DATABASE_URL at runtime, direct DIRECT_URL for migrations
-         and the one-time seed from a developer machine. RDS swap stays config-only.
+DB:      Neon (prefer same AWS region as Terraform): pooled DATABASE_URL at runtime, direct
+         DIRECT_URL for migrations and the one-time seed from a developer machine. No
+         `pgbouncer=true` (Prisma 7 + adapter-pg). RDS swap stays config-only.
 Redis:   ElastiCache Valkey, one t4g.micro node, TLS (rediss://), maxmemory-policy noeviction.
 Secrets: one Secrets Manager JSON secret; values put by CLI, never in Terraform state.
 Images:  ECR opsinsight-api, immutable tags sha-<commit> and vX.Y.Z; task definitions pin digests.
+         Built linux/amd64 via apps/api/Dockerfile + pnpm deploy (ADR-0034).
 Network: no NAT; tasks in public subnets with public IPs, inbound only from the ALB security group.
 Proxy:   TRUST_PROXY_HOPS=2 (Vercel edge, ALB) so req.ip and throttling see the client.
-Cost:    about $75/month while running (ADR-0033); AWS Budgets alert; terraform destroy to tear down.
+Cost:    about $80/month while running (ADR-0033); AWS Budgets alert; terraform destroy to tear down.
+DNS:     Domain may be registered elsewhere (e.g. Namecheap); Route 53 hosts DNS for ACM + alias.
 ```
 
 Runbooks, Neon setup, the cost table, and secret rotation live in `docs/deployment.md` (P8a).

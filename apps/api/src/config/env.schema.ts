@@ -30,6 +30,8 @@ export const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  /** Express trust-proxy hop count. Local default 1; ECS sets 2 (Vercel edge, then ALB). */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 
   // CSV upload. 50 MB matches NFR-SEC-6. Batch size matches the seed insert batches.
   UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(200).default(50),

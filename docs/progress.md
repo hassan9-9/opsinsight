@@ -4,21 +4,48 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 ## Phase status
 
-| Phase | Branch                             | Status      | Notes                              |
-| ----- | ---------------------------------- | ----------- | ---------------------------------- |
-| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)    |
-| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)    |
-| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)    |
-| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)    |
-| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)    |
-| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)    |
-| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)    |
-| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)    |
-| P7b   | `feature/web-data-and-ask`         | Done        | Merged to `develop` (`465f075`)    |
-| P7c   | `feature/web-reports-and-activity` | Done        | Merged to `develop` (`ff29cd2`)    |
-| P8a   | `chore/infra-terraform`            | Next        | Prompt fixed 2026-12-09 (ADR-0033) |
-| P8b   | `ci/gitlab-pipeline`               | Not started | Outline; finalize after P8a merges |
-| P9    | `docs/v1-release`                  | Not started | Outline; finalize after P8b merges |
+| Phase | Branch                             | Status      | Notes                                 |
+| ----- | ---------------------------------- | ----------- | ------------------------------------- |
+| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)       |
+| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)       |
+| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)       |
+| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)       |
+| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)       |
+| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)       |
+| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)       |
+| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)       |
+| P7b   | `feature/web-data-and-ask`         | Done        | Merged to `develop` (`465f075`)       |
+| P7c   | `feature/web-reports-and-activity` | Done        | Merged to `develop` (`ff29cd2`)       |
+| P8a   | `chore/infra-terraform`            | In review   | Dockerfile, Terraform, deploy scripts |
+| P8b   | `ci/gitlab-pipeline`               | Not started | Outline; finalize after P8a merges    |
+| P9    | `docs/v1-release`                  | Not started | Outline; finalize after P8b merges    |
+
+## P8a: Infrastructure and first deploy
+
+### What shipped
+
+- App: `TRUST_PROXY_HOPS` (0..5, default 1; ECS sets 2); `prisma` is a runtime dependency; BullMQ enables TLS for `rediss://`; `cookies*.txt` gitignored.
+- Image: `apps/api/Dockerfile` + root `.dockerignore`; `injectWorkspacePackages: true`; one image for api / worker / `./node_modules/.bin/prisma migrate deploy`.
+- Terraform: `infra/bootstrap` (S3 state bucket) and `infra/demo` (VPC without NAT, ECR, ALB+ACM, Route 53 optional, ElastiCache Valkey, Secrets Manager shell, IAM, GitLab OIDC push/deploy roles, ECS api+worker+migrate, logs, budget).
+- Scripts: `scripts/deploy/{build-and-push,register-task-defs,run-migrations,update-services,smoke}.sh`.
+- Docs: `docs/deployment.md`, ADR-0034; architecture §7 updated for demo region/DNS notes.
+
+### Manual verification to perform
+
+1. Apply bootstrap, then demo (`ap-south-1`); finish ACM (Route 53 zone for `opsier.com` or manual CNAMEs); put secret values.
+2. `build-and-push` → `register-task-defs` → `run-migrations` (two migrations in logs) → laptop `pnpm db:seed` against Neon → `update-services` → `smoke.sh`.
+3. Local `pnpm dev:web` with `API_URL=https://api.opsier.com`: sign-in, Ask stream, CSV upload, report to DONE; worker 0 keeps QUEUED; worker 1 completes.
+4. Confirm budget alert email subscription.
+
+### Decisions recorded
+
+ADR-0034 (production image + P8a deploy mechanics).
+
+### Open items / gaps
+
+- Docker / Terraform / tflint / shellcheck were not available in the agent environment; Hassan runs local image build verify, `terraform fmt/validate`, and `tflint`.
+- Suggested only: `git rm --cached cookies.txt` if still tracked.
+- P8b: GitLab CI + Vercel.
 
 ## Checkpoint 2026-12-09 (after P7c)
 
