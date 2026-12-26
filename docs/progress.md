@@ -4,21 +4,68 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 ## Phase status
 
-| Phase | Branch                             | Status      | Notes                                 |
-| ----- | ---------------------------------- | ----------- | ------------------------------------- |
-| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)       |
-| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)       |
-| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)       |
-| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)       |
-| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)       |
-| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)       |
-| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)       |
-| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)       |
-| P7b   | `feature/web-data-and-ask`         | Done        | Merged to `develop` (`465f075`)       |
-| P7c   | `feature/web-reports-and-activity` | Done        | Merged to `develop` (`ff29cd2`)       |
-| P8a   | `chore/infra-terraform`            | In review   | Dockerfile, Terraform, deploy scripts |
-| P8b   | `ci/gitlab-pipeline`               | Not started | Outline; finalize after P8a merges    |
-| P9    | `docs/v1-release`                  | Not started | Outline; finalize after P8b merges    |
+| Phase | Branch                             | Status      | Notes                              |
+| ----- | ---------------------------------- | ----------- | ---------------------------------- |
+| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)    |
+| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)    |
+| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)    |
+| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)    |
+| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)    |
+| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)    |
+| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)    |
+| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)    |
+| P7b   | `feature/web-data-and-ask`         | Done        | Merged to `develop` (`465f075`)    |
+| P7c   | `feature/web-reports-and-activity` | Done        | Merged to `develop` (`ff29cd2`)    |
+| P8a   | `chore/infra-terraform`            | Done        | Merged to `develop` (`7e6c82e`)    |
+| P8b   | `ci/gitlab-pipeline`               | In review   | Awaiting first tag rehearsal       |
+| P9    | `docs/v1-release`                  | Not started | Outline; finalize after P8b merges |
+
+## Checkpoint 2026-12-21 (after P8a)
+
+- `develop` carries P0 through P8a (`7e6c82e`). The demo API and worker are deployed by hand at `https://api.opsier.com` (`ap-south-1`, Neon Postgres, ElastiCache Valkey).
+- P8b prompt fixed against the merged P8a code. Five P8a gaps that P8b closes:
+  1. `.gitlab-ci.yml` `workflow:rules` does not trigger on `v*.*.*` tags.
+  2. `scripts/deploy/build-and-push.sh` always builds and pushes `sha-<commit>`, which fails on reruns under ECR `IMMUTABLE` tags.
+  3. `infra/demo/ecr.tf` keeps the last 10 tagged (`any`) images, which can expire release `v*` images.
+  4. `infra/demo/oidc.tf` `ci_deploy` lacks `ecr:DescribeImages` needed to resolve a tag's digest during deploy/rollback.
+  5. `scripts/deploy/register-task-defs.sh` has a stray `echo "$ECR_REPOSITORY_URL"` concatenated on line 9.
+- Confirmed P8b choices: production web at `https://app.opsier.com` (Route 53 CNAME in Terraform); ECR image push on `main` and `v*` tags only (MRs and `develop` build and Trivy-scan without pushing).
+- Inputs Hassan prepares before starting P8b: GitLab protected tags (`v*`) and CI/CD variables (masked/protected `SMOKE_EMAIL`, `SMOKE_PASSWORD`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, plus plain protected outputs from `terraform output`), a Vercel Hobby project linked to GitLab for `apps/web` with custom domain `app.opsier.com`, and an empty GitHub repo + fine-grained token for the push mirror.
+
+## P8b: GitLab CI/CD and Vercel production
+
+### What shipped
+
+- `.gitlab-ci.yml`: `workflow:rules` triggers on `vX.Y.Z` tags; stages `install, quality, test, build, package, deploy`. New jobs:
+  - `infra` (Terraform 1.17.3 fmt/init -backend=false/validate + tflint v0.66.0, both roots) and `shellcheck` (v0.11.0), run when `infra/**` / `scripts/**` change, no AWS credentials.
+  - `package-scan` (MRs, `develop`; Docker-in-Docker 29.1; `PUSH=0`) and `package-push` (`main`, tags; OIDC push role; Trivy DB cached; checksum-verified Trivy 0.76.2).
+  - `deploy-api` (tags, manual, `resource_group: production`, env `production-api`) and `deploy-web` (after deploy-api, env `production` at `https://app.opsier.com`, Vercel CLI 69.8.0 prebuilt deploy + web smoke).
+- Scripts: `build-and-push.sh` (`PUSH=0`, idempotent `sha-<12>`, `--load` → Trivy → push, release tag via `batch-get-image`/`put-image` with same-digest check, `OUTPUT_ENV_FILE`); `register-task-defs.sh` (stray echo removed, `OUTPUT_ENV_FILE`); new `lib.sh`, `web-smoke.sh`, `print-ci-variables.sh`, `scripts/ci/aws-oidc.sh` (POSIX; token in a 0600 file, never printed).
+- Image security: Trivy policy (fixable HIGH/CRITICAL blocks), same-major `overrides` in `pnpm-workspace.yaml` (lockfile updated), runtime image drops npm/npx/corepack, `.trivyignore` with one dated suppression (`deepmerge-ts` via `@prisma/config`). Local scan of the image exits 0.
+- Web: `apps/web/vercel.json` (workspace install from root, shared built first, `main` Git deploys off). `.vercel/` and `.trivycache/` gitignored; `apps/web/.gitignore` keeps `.env.example` trackable.
+- Terraform: OIDC push trust is `main` + `v*` tags (develop removed); deploy role gets `ecr:DescribeImages`; ECR lifecycle untagged 7 days → keep 20 `v` → keep 15 `sha-`; `web_domain_name` / `web_cname_target` + Route 53 CNAME; outputs `web_domain_name`, `web_url`; tfvars example `web_origin = "https://app.opsier.com"`; tflint AWS ruleset 0.50.0; bootstrap lock file gained the linux_amd64 `h1:` hash.
+- Docs: `deployment.md` (CI variables by name, protected refs, Vercel setup, release flow, rollback, expand/contract migrations, GitHub mirror, production checklist; P8a local-web caveats removed), ADR-0035 to ADR-0038, architecture §7, README badge.
+
+### Manual verification to perform
+
+1. MR touching `infra/`: `infra` job passes; no AWS variables visible to it.
+2. MR touching `apps/api/`: `package-scan` builds and scans, pushes nothing (ECR unchanged).
+3. Merge to `main`: `package-push` pushes `sha-<12>`; rerunning the job skips the build.
+4. Tag `v0.8.0` on that commit: `package-push` adds `v0.8.0` to the same digest; run `deploy-api` (migrate → services → smoke), `deploy-web` follows and passes web smoke.
+5. `https://app.opsier.com`: sign-in survives reload; Ask streams; CSV > 5 MB uploads through the rewrite; 11 bad logins → 429 only for your IP.
+6. Rollback rehearsal: re-run `deploy-api` of the previous tag (or `v0.8.0` again); services return to that digest.
+7. GitHub mirror: **Update now** shows `main` and tags on GitHub.
+
+### Decisions recorded
+
+ADR-0035 (Vercel production from tag via CLI), ADR-0036 (Trivy policy), ADR-0037 (promotion by SHA under immutable tags), ADR-0038 (`app.opsier.com`).
+
+### Open items / gaps
+
+- Not run from the agent: any pipeline, `terraform apply` (oidc, ecr, dns changes), image push, Vercel deploy, GitLab/Vercel/GitHub settings.
+- CSV > 5 MB through the Vercel rewrite is unverified; if it fails, decide with Hassan and record an ADR.
+- `.trivyignore` `deepmerge-ts` suppression reviews on 2027-03-31; drop overrides when parents ship fixes.
+- Vercel token rotation schedule is manual.
 
 ## P8a: Infrastructure and first deploy
 

@@ -376,11 +376,15 @@ flowchart LR
 
 ```text
 Developer -> GitLab (primary) --push mirror--> GitHub (portfolio, read-only)
-GitLab CI (P8b): install -> quality -> test -> build -> package (image, Trivy, ECR via OIDC)
-                 -> deploy on v*.*.* tag, manual: migrate task -> api + worker -> smoke -> Vercel prod
+GitLab CI (P8b): install -> quality (+ infra, shellcheck on path changes) -> test -> build
+                 -> package: MR/develop build + Trivy only; main pushes sha-<12>; tag adds vX.Y.Z
+                 -> deploy on vX.Y.Z tag: deploy-api (manual; migrate -> api + worker -> smoke)
+                    -> deploy-web (Vercel CLI prebuilt prod -> web smoke); resource_group production
+AWS from CI: GitLab OIDC only. push role: main + v* tags; deploy role: v* tags (ADR-0037)
 Terraform: applied from the developer machine in v1; CI runs fmt/validate/tflint only
 
-Web:     Vercel. Previews per merge request (Git integration); production from the tag pipeline.
+Web:     Vercel at https://app.opsier.com (Route 53 CNAME, ADR-0038). Previews per merge request
+         (Git integration); production only from the tag pipeline (main Git deploys off, ADR-0035).
          API_URL is the API domain; /api/* is an external rewrite (120 s to first byte, then streams).
 API:     ECS Fargate service, 0.5 vCPU / 1 GB, ALB target /api/v1/health, idle timeout 120 s (SSE).
 Worker:  ECS Fargate service, 0.25 vCPU / 0.5 GB, no load balancer, stopTimeout 120 s; desired 0..1.
@@ -390,15 +394,17 @@ DB:      Neon (prefer same AWS region as Terraform): pooled DATABASE_URL at runt
          `pgbouncer=true` (Prisma 7 + adapter-pg). RDS swap stays config-only.
 Redis:   ElastiCache Valkey, one t4g.micro node, TLS (rediss://), maxmemory-policy noeviction.
 Secrets: one Secrets Manager JSON secret; values put by CLI, never in Terraform state.
-Images:  ECR opsinsight-api, immutable tags sha-<commit> and vX.Y.Z; task definitions pin digests.
-         Built linux/amd64 via apps/api/Dockerfile + pnpm deploy (ADR-0034).
+Images:  ECR opsinsight-api, immutable tags sha-<12> and vX.Y.Z on the same digest; task definitions
+         pin digests. Built linux/amd64 via apps/api/Dockerfile + pnpm deploy (ADR-0034); Trivy
+         blocks fixable HIGH/CRITICAL (ADR-0036). Rollback = re-run an older tag's deploy jobs.
 Network: no NAT; tasks in public subnets with public IPs, inbound only from the ALB security group.
 Proxy:   TRUST_PROXY_HOPS=2 (Vercel edge, ALB) so req.ip and throttling see the client.
 Cost:    about $80/month while running (ADR-0033); AWS Budgets alert; terraform destroy to tear down.
-DNS:     Domain may be registered elsewhere (e.g. Namecheap); Route 53 hosts DNS for ACM + alias.
+DNS:     Domain may be registered elsewhere (e.g. Namecheap); Route 53 hosts DNS for ACM, the API
+         alias, and the web CNAME.
 ```
 
-Runbooks, Neon setup, the cost table, and secret rotation live in `docs/deployment.md` (P8a).
+Runbooks, Neon setup, the cost table, secret rotation, CI variables, the release and rollback flow, and the GitHub mirror live in `docs/deployment.md`.
 
 Local development: Docker Compose with Postgres and Redis; `pnpm dev` runs web + API on the host, and `pnpm dev:worker` (or `pnpm dev:all`) runs the BullMQ worker. Same as EIH's "Postgres in Docker, app on host" loop, plus Redis.
 

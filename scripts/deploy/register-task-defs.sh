@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Register new api/worker/migrate task definition revisions pinned to an image digest.
 # Required env: AWS_REGION, ECR_REPOSITORY_URL, IMAGE_DIGEST
-# Optional env: API_TASK_FAMILY, WORKER_TASK_FAMILY, MIGRATE_TASK_FAMILY
+# Optional env: API_TASK_FAMILY, WORKER_TASK_FAMILY, MIGRATE_TASK_FAMILY,
+#               OUTPUT_ENV_FILE (dotenv: API_/WORKER_/MIGRATE_TASK_DEFINITION=<arn>)
 set -euo pipefail
 
 : "${AWS_REGION:?AWS_REGION is required}"
 : "${ECR_REPOSITORY_URL:?ECR_REPOSITORY_URL is required}"
-: "${IMAGE_DIGEST:?IMAGE_DIGEST is required}"echo "$ECR_REPOSITORY_URL"
+: "${IMAGE_DIGEST:?IMAGE_DIGEST is required}"
+
+# shellcheck source=scripts/deploy/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 API_TASK_FAMILY="${API_TASK_FAMILY:-opsinsight-demo-api}"
 WORKER_TASK_FAMILY="${WORKER_TASK_FAMILY:-opsinsight-demo-worker}"
@@ -21,19 +25,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-to_aws_cli_path() {
-  local path="$1"
-  case "$(uname -s)" in
-    MINGW* | MSYS* | CYGWIN*)
-      if command -v cygpath >/dev/null 2>&1; then
-        cygpath -w "${path}"
-        return
-      fi
-      ;;
-  esac
-  printf '%s\n' "${path}"
-}
-
+# Sets REGISTERED_ARN (no command substitution, so the EXIT trap still owns the temp files).
+REGISTERED_ARN=""
 register_family() {
   local family="$1"
   local tmp new_tmp cli_path
@@ -46,7 +39,7 @@ register_family() {
     --task-definition "${family}" \
     --query 'taskDefinition' \
     --output json \
-    > "${tmp}"
+    >"${tmp}"
 
   jq --arg image "${IMAGE_URI}" '
     .containerDefinitions |= map(.image = $image)
@@ -60,7 +53,7 @@ register_family() {
         .registeredBy,
         .deregisteredAt
       )
-  ' "${tmp}" > "${new_tmp}"
+  ' "${tmp}" >"${new_tmp}"
 
   if [[ ! -s "${new_tmp}" ]]; then
     echo "Failed to generate task definition JSON for ${family}" >&2
@@ -70,17 +63,23 @@ register_family() {
 
   cli_path="$(to_aws_cli_path "${new_tmp}")"
 
-  local arn
-  arn="$(aws ecs register-task-definition \
+  REGISTERED_ARN="$(aws ecs register-task-definition \
     --region "${AWS_REGION}" \
     --cli-input-json "file://${cli_path}" \
     --query 'taskDefinition.taskDefinitionArn' \
     --output text)"
 
   rm -f "${tmp}" "${new_tmp}"
-  echo "${family}=${arn}"
+  echo "${family}=${REGISTERED_ARN}"
 }
 
 register_family "${API_TASK_FAMILY}"
+API_ARN="${REGISTERED_ARN}"
 register_family "${WORKER_TASK_FAMILY}"
+WORKER_ARN="${REGISTERED_ARN}"
 register_family "${MIGRATE_TASK_FAMILY}"
+MIGRATE_ARN="${REGISTERED_ARN}"
+
+write_output_env API_TASK_DEFINITION "${API_ARN}"
+write_output_env WORKER_TASK_DEFINITION "${WORKER_ARN}"
+write_output_env MIGRATE_TASK_DEFINITION "${MIGRATE_ARN}"

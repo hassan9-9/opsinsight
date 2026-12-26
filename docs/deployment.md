@@ -1,13 +1,15 @@
 # OpsInsight deployment (demo)
 
-This document is the runbook for the **demo** environment built in P8a (ADR-0007, ADR-0033, ADR-0034).
-GitLab CI and Vercel production ship in P8b; this phase deploys the API and worker by hand.
+This document is the runbook for the **demo** environment (ADR-0007, ADR-0033 to ADR-0038).
+P8a built the AWS stack and the bash deploy scripts. P8b runs them from GitLab CI: every
+`vX.Y.Z` tag can deploy the API and worker to ECS and the web app to Vercel production.
 
 ## Picture
 
 ```text
-Browser (local Next.js in P8a)
-  -> http://localhost:3000/api/*  (Next rewrite, API_URL=https://api.opsier.com)
+Browser
+  -> https://app.opsier.com  (Vercel production; Route 53 CNAME -> cname.vercel-dns.com)
+  -> /api/*  (Next external rewrite, API_URL=https://api.opsier.com)
   -> ALB HTTPS (ACM) in AWS
   -> ECS Fargate api (public subnet, inbound from ALB only)
   -> Neon Postgres (pooled DATABASE_URL)
@@ -25,6 +27,7 @@ Hassan's confirmed inputs for this environment:
 | AWS region     | `ap-south-1` (Terraform variable; ADR default remains `eu-central-1`) |
 | Domain         | `opsier.com` (Namecheap registration; DNS hosting on Route 53)        |
 | API hostname   | `api.opsier.com`                                                      |
+| Web hostname   | `app.opsier.com` (Vercel Hobby project, root directory `apps/web`)    |
 | Neon project   | `OPSINSIGHT` (`rapid-surf-95844883`)                                  |
 | Budget email   | `hassan.abunaser10@gmail.com`                                         |
 | GitLab project | `hassan.abunaser10/opsinsight`                                        |
@@ -190,20 +193,164 @@ Confirm the ACM certificate is issued, the ALB target is healthy, `https://api.o
 
 Confirm the AWS Budgets email subscription for `hassan.abunaser10@gmail.com`.
 
-## Local web against the deployed API (P8a)
+The manual runbook above stays valid for the first deploy and for break-glass use. From P8b on,
+releases go through the tag pipeline below. With `OUTPUT_ENV_FILE=out.env` the scripts also write
+their results (`IMAGE_DIGEST`, `*_TASK_DEFINITION`) as `KEY=value` lines you can `source`.
+
+## CI/CD (GitLab, P8b)
+
+CI runs on GitLab (`hassan.abunaser10/opsinsight`). GitHub is a read-only push mirror.
+
+| Pipeline                 | What runs                                                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Merge request            | install, format, lint, typecheck, test, build; `infra` / `shellcheck` / `package-scan` when paths change    |
+| Push to `develop`        | Same as a merge request                                                                                     |
+| Push to `main`           | Node gates, then `package-push`: build, Trivy scan, push `sha-<12>` to ECR                                  |
+| Tag `vX.Y.Z` (protected) | Node gates, `package-push` adds the `vX.Y.Z` tag to the same digest, manual `deploy-api`, then `deploy-web` |
+
+- `infra` (quality, no AWS credentials): Terraform 1.17.3 `fmt -check -recursive`, `init -backend=false`, `validate` in both roots, then tflint v0.66.0 with the AWS ruleset.
+- `shellcheck` (quality): `shellcheck -x` on every `scripts/**/*.sh`.
+- `package-scan` (MRs and `develop`, when the API image inputs change): `PUSH=0 build-and-push.sh` in Docker-in-Docker. No AWS role.
+- `package-push` (`main`, tags): assumes `opsinsight-ci-push` through GitLab OIDC. Reruns are idempotent: an existing `sha-` tag is not rebuilt; a release tag is added with `batch-get-image` + `put-image` and refused if it already points at another digest.
+- `deploy-api` (tags, **manual**, `resource_group: production`, environment `production-api`): assumes `opsinsight-ci-deploy`, resolves the digest of `$CI_COMMIT_TAG` with `ecr describe-images`, registers task definitions, runs migrations, updates api and worker, runs `smoke.sh`.
+- `deploy-web` (tags, after `deploy-api`, environment `production`): `vercel pull` / `vercel build --prod` / `vercel deploy --prebuilt --prod` with the pinned CLI, then `web-smoke.sh` (`/login` and `/api/v1/health` return 200 through the Vercel rewrite).
+
+### Trivy policy (ADR-0036)
+
+The image fails the pipeline on fixable `HIGH` or `CRITICAL` vulnerabilities
+(`--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`). Fix by upgrading the direct
+dependency, then by a same-major `pnpm.overrides` entry in `pnpm-workspace.yaml`. Only when
+neither is possible, add the CVE to `.trivyignore` with the package, the reason, and a review date.
+Run the same check locally:
 
 ```bash
-# apps/web/.env.local
-API_URL=https://api.opsier.com
+PUSH=0 ./scripts/deploy/build-and-push.sh   # needs Docker buildx and trivy 0.76.x
 ```
+
+### GitLab CI/CD variables (names only)
+
+Set under **Settings > CI/CD > Variables**. Mark all of them **Protected** so they exist only on
+`main` and protected tags. Mark the secrets **Masked** (and hidden where available).
+`print-ci-variables.sh` prints the plain values from Terraform outputs.
+
+| Variable              | Kind   | Used by                   | Source                                          |
+| --------------------- | ------ | ------------------------- | ----------------------------------------------- |
+| `AWS_REGION`          | Plain  | package-push, deploy-api  | `ap-south-1`                                    |
+| `ECR_REPOSITORY_URL`  | Plain  | package-push, deploy-api  | `terraform output ecr_repository_url`           |
+| `CI_PUSH_ROLE_ARN`    | Plain  | package-push              | `terraform output ci_push_role_arn`             |
+| `CI_DEPLOY_ROLE_ARN`  | Plain  | deploy-api                | `terraform output ci_deploy_role_arn`           |
+| `CLUSTER_NAME`        | Plain  | deploy-api                | `terraform output cluster_name`                 |
+| `API_SERVICE_NAME`    | Plain  | deploy-api                | `terraform output api_service_name`             |
+| `WORKER_SERVICE_NAME` | Plain  | deploy-api                | `terraform output worker_service_name`          |
+| `API_TASK_FAMILY`     | Plain  | deploy-api                | `terraform output api_task_family`              |
+| `WORKER_TASK_FAMILY`  | Plain  | deploy-api                | `terraform output worker_task_family`           |
+| `MIGRATE_TASK_FAMILY` | Plain  | deploy-api                | `terraform output migrate_task_family`          |
+| `SUBNET_ID`           | Plain  | deploy-api (migrate task) | first of `terraform output public_subnet_ids`   |
+| `SECURITY_GROUP_ID`   | Plain  | deploy-api (migrate task) | `terraform output api_security_group_id`        |
+| `API_URL`             | Plain  | deploy-api, build         | `https://api.opsier.com`                        |
+| `WEB_URL`             | Plain  | deploy-web                | `https://app.opsier.com`                        |
+| `SMOKE_EMAIL`         | Secret | deploy-api                | Demo smoke user                                 |
+| `SMOKE_PASSWORD`      | Secret | deploy-api                | Demo smoke user                                 |
+| `VERCEL_TOKEN`        | Secret | deploy-web                | Vercel account token scoped to the team, expiry |
+| `VERCEL_ORG_ID`       | Secret | deploy-web                | `apps/web/.vercel/project.json` (`orgId`)       |
+| `VERCEL_PROJECT_ID`   | Secret | deploy-web                | `apps/web/.vercel/project.json` (`projectId`)   |
+
+`API_URL` in `.gitlab-ci.yml` is a placeholder for merge request builds. The protected project
+variable overrides it on `main` and tags, so it must exist there.
 
 ```bash
-pnpm dev:web
+./scripts/deploy/print-ci-variables.sh            # reads infra/demo outputs, prints no secrets
 ```
 
-Sign in, stream an Ask answer, upload a small CSV, generate a report to `DONE`. Scale the worker to 0, confirm a new report stays `QUEUED`, scale back to 1, confirm `DONE`.
+### Protected refs
 
-CORS: demo Terraform sets `CORS_ORIGIN` from `web_origin` (default `http://localhost:3000` for this phase).
+- **Settings > Repository > Protected tags**: protect `v*`, allowed to create: Maintainers.
+- **Settings > Repository > Protected branches**: `main` and `develop`, push: no one (merge via MR).
+- The OIDC trust in `infra/demo/oidc.tf` accepts only `ref_type:branch:ref:main` (push role) and
+  `ref_type:tag:ref:v*` (push and deploy roles). `develop` gets no AWS role (ADR-0037).
+
+## Vercel (web)
+
+Project: Vercel Hobby, linked to the GitLab repository, **root directory `apps/web`**, framework
+Next.js. `apps/web/vercel.json` installs the whole workspace from the repository root and builds
+`@opsinsight/shared` before `@opsinsight/web`. Git deployments for `main` are disabled there, so
+production comes only from the tag pipeline; merge requests still get preview deployments (ADR-0035).
+
+Project environment variables (**Settings > Environment Variables**):
+
+| Name                           | Production               | Preview                  | Notes                                      |
+| ------------------------------ | ------------------------ | ------------------------ | ------------------------------------------ |
+| `API_URL`                      | `https://api.opsier.com` | `https://api.opsier.com` | Read at build time by the `/api/*` rewrite |
+| `NEXT_PUBLIC_LOCALE`           | e.g. `en-US`             | same                     | Formatting only                            |
+| `NEXT_PUBLIC_CURRENCY`         | e.g. `USD`               | same                     | Formatting only                            |
+| `ENABLE_EXPERIMENTAL_COREPACK` | `1`                      | `1`                      | Use `packageManager` (`pnpm@11.15.1`)      |
+
+Previews call the demo API. CORS is not involved (same-origin rewrite), and the refresh cookie is
+first-party on the Vercel host.
+
+Domain: add `app.opsier.com` under **Settings > Domains**. Terraform creates the Route 53 CNAME
+`app.opsier.com -> cname.vercel-dns.com` (`web_domain_name`, `web_cname_target`). If Vercel shows
+a different target for the project, set `web_cname_target` in `terraform.tfvars` and re-apply.
+
+## Release flow (tag)
+
+1. Merge `develop` into `main` through an MR. The `main` pipeline pushes `sha-<12>` to ECR.
+2. Tag the same commit and push the tag:
+
+   ```bash
+   git checkout main && git pull
+   git tag -a v0.8.0 -m "v0.8.0"
+   git push origin v0.8.0
+   ```
+
+3. The tag pipeline re-runs the gates; `package-push` finds `sha-<12>` and only adds `v0.8.0`.
+4. Start **deploy-api** (manual). It migrates, rolls api and worker, and smoke-tests the API.
+5. **deploy-web** runs automatically after it and smoke-tests `https://app.opsier.com`.
+
+## Rollback
+
+Re-run the older tag's jobs: open the pipeline of tag `vX.Y.(Z-1)`, run **deploy-api**, then let
+**deploy-web** follow. The digest is resolved from ECR by tag, so old job artifacts are not needed.
+ECR keeps the last 20 `v` images (lifecycle rule 2).
+
+Rollback does not reverse database migrations. That is why migrations follow expand/contract:
+
+- A release may only **add** (new tables, nullable columns, new indexes, backfills).
+- Destructive changes (drop or rename a column, add `NOT NULL` without default) ship in a **later**
+  release, after no deployed version reads the old shape.
+- So the previous image always runs against the current schema, and rollback is a redeploy.
+
+## GitHub push mirror
+
+GitLab is primary; an empty GitHub repository (`<github-user>/opsinsight`) is a read-only mirror.
+
+1. On GitHub create a **fine-grained token** limited to that one repository with
+   **Contents: Read and write** and an expiry.
+2. On GitLab: **Settings > Repository > Mirroring repositories**: URL
+   `https://github.com/<github-user>/opsinsight.git`, direction **Push**, authentication
+   method **Username and Password**, username = GitHub username, password = the token.
+   Enable **Mirror only protected branches** (and tags).
+3. Click **Update now**; confirm `main` and the tags appear on GitHub. Do not push to GitHub
+   directly; rotate the token before it expires.
+
+## CORS and proxy hops
+
+Demo Terraform sets `CORS_ORIGIN` from `web_origin` (`https://app.opsier.com` in tfvars). Browser
+calls are same-origin through the rewrite, so CORS only matters for direct calls to the API domain.
+ECS sets `TRUST_PROXY_HOPS=2` (Vercel edge, then ALB) so throttling sees the client IP.
+
+## Production verification checklist (P8b)
+
+Run on `https://app.opsier.com` after the first tagged deploy:
+
+1. Sign in, reload the page: still signed in (refresh cookie survives through the rewrite).
+2. Ask a question: the answer streams token by token (no buffering until the end).
+3. Upload a CSV larger than 5 MB (sales). If the rewrite rejects it (413 or a body limit), stop:
+   decide with Hassan (direct upload to the API domain with CORS, or a smaller limit) and record
+   an ADR before changing anything.
+4. Throttling sees the client: 11 failed logins within a minute from your machine return 429,
+   while another network can still log in. CloudWatch API logs show your public IP as the client.
+5. Generate a weekly report and watch it reach `DONE`.
 
 ## Image notes
 

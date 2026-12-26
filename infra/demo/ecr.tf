@@ -11,6 +11,10 @@ resource "aws_ecr_repository" "api" {
   }
 }
 
+# ECR evaluates rules from the lowest rulePriority up, and an image whose tags match a
+# lower-priority-number rule is never expired by a later rule. A release image carries both
+# sha-<sha> and vX.Y.Z tags, so rule 2 claims it first and rule 3 (sha-) cannot expire it.
+# Only rule 2 itself expires releases, once more than 20 v* images exist.
 resource "aws_ecr_lifecycle_policy" "api" {
   repository = aws_ecr_repository.api.name
 
@@ -31,11 +35,25 @@ resource "aws_ecr_lifecycle_policy" "api" {
       },
       {
         rulePriority = 2
-        description  = "Keep the last 10 tagged images"
+        description  = "Keep the last 20 release (v*) images"
         selection = {
-          tagStatus   = "any"
-          countType   = "imageCountMoreThan"
-          countNumber = 10
+          tagStatus     = "tagged"
+          tagPrefixList = ["v"]
+          countType     = "imageCountMoreThan"
+          countNumber   = 20
+        }
+        action = {
+          type = "expire"
+        }
+      },
+      {
+        rulePriority = 3
+        description  = "Keep the last 15 commit (sha-) images"
+        selection = {
+          tagStatus     = "tagged"
+          tagPrefixList = ["sha-"]
+          countType     = "imageCountMoreThan"
+          countNumber   = 15
         }
         action = {
           type = "expire"

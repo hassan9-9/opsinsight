@@ -1,0 +1,8 @@
+# Trivy suppressions for the API image (ADR-0036).
+# Policy: CI fails on HIGH/CRITICAL vulnerabilities that have a fix (--ignore-unfixed).
+# Every entry needs a comment: the reason and a review date. Remove entries once fixed upstream.
+
+# deepmerge-ts 7.1.5 (stack exhaustion on recursive object graphs). Only reached through
+# @prisma/config when the Prisma CLI loads our own prisma.config.ts; no request data is merged.
+# The fix is the 8.x major, which Prisma 7.10 does not support yet. Review by 2027-03-31.
+CVE-2026-40345

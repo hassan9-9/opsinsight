@@ -5,6 +5,17 @@ packages:
 # Required for `pnpm deploy` of a workspace package into a production image (ADR-0034).
 injectWorkspacePackages: true
 
+# Transitive security fixes for the API image (Trivy policy, ADR-0036). Same major only;
+# drop an entry once the parent package ships the fixed version itself.
+overrides:
+  "body-parser@>=2 <2.4.0": "^2.4.0"
+  "cross-spawn@>=7 <7.1.1": "^7.1.1"
+  "effect@>=3 <3.22.1": "^3.22.1"
+  "multer@>=2 <2.5.0": "^2.5.0"
+  "mysql2@>=3 <3.25.0": "^3.25.0"
+  "proxy-addr@>=2 <2.0.8": "^2.0.8"
+  "undici@>=7 <7.30.1": "^7.30.1"
+
 # pnpm blocks postinstall build scripts unless allowlisted. Only native/binary packages we rely on.
 allowBuilds:
   "@swc/core": true

@@ -1,5 +1,10 @@
 # OpsInsight
 
+[![pipeline status](https://gitlab.com/hassan.abunaser10/opsinsight/badges/main/pipeline.svg)](https://gitlab.com/hassan.abunaser10/opsinsight/-/pipelines)
+
+CI runs on [GitLab](https://gitlab.com/hassan.abunaser10/opsinsight/-/pipelines); a GitHub copy
+of this repository is a read-only push mirror.
+
 Standalone AI operations assistant for restaurant and retail operations. Load sales and inventory
 data (seeded demo or CSV), ask questions in plain language, get explained answers with tables and
 charts, and generate a weekly management report. The model never touches the database directly:
@@ -9,7 +14,7 @@ OpsInsight complements the [Enterprise Integration Hub](https://github.com/hassa
 which owns live SQL Server connectivity. OpsInsight owns the question layer. The two do not share
 a database; an EIH connector is a post-v1 item.
 
-Status: **Phase P8a (infra + first deploy) on `chore/infra-terraform`**. See [`docs/progress.md`](docs/progress.md) and [`docs/deployment.md`](docs/deployment.md).
+Status: **Phase P8b (GitLab CI/CD + Vercel production) on `ci/gitlab-pipeline`**. Production web: `https://app.opsier.com`, API: `https://api.opsier.com`. See [`docs/progress.md`](docs/progress.md) and [`docs/deployment.md`](docs/deployment.md).
 
 ## Tech stack
 
@@ -35,11 +40,12 @@ packages/
 infra/
   bootstrap/      S3 remote-state bucket (apply once)
   demo/           ECS/ALB/ECR/Valkey/IAM/OIDC (demo environment)
-scripts/deploy/   Manual first-deploy scripts (reused by P8b)
+scripts/deploy/   Deploy scripts (run by CI on tags; usable by hand)
+scripts/ci/       CI helpers (GitLab OIDC -> AWS web identity)
 docs/             SRS, architecture, ADRs, deployment, phases, progress
 .cursor/rules/    Project rules for the AI pair programmer
 docker-compose.yml  Local Postgres and Redis
-.gitlab-ci.yml    CI skeleton (install, quality, test, build)
+.gitlab-ci.yml    CI/CD (install, quality, test, build, package, deploy on vX.Y.Z tags)
 ```
 
 Request flow inside the API:
@@ -197,13 +203,15 @@ Root (run across the workspace):
 
 Demo deploy (Git Bash; see [`docs/deployment.md`](docs/deployment.md)):
 
-| Script                                   | Description                          |
-| ---------------------------------------- | ------------------------------------ |
-| `./scripts/deploy/build-and-push.sh`     | Build amd64 image and push to ECR    |
-| `./scripts/deploy/register-task-defs.sh` | Pin task defs to an image digest     |
-| `./scripts/deploy/run-migrations.sh`     | One-off ECS migrate task             |
-| `./scripts/deploy/update-services.sh`    | Roll api + worker services           |
-| `./scripts/deploy/smoke.sh`              | Health + login smoke against API_URL |
+| Script                                   | Description                                                      |
+| ---------------------------------------- | ---------------------------------------------------------------- |
+| `./scripts/deploy/build-and-push.sh`     | Build amd64 image, Trivy scan, push to ECR (`PUSH=0`: scan only) |
+| `./scripts/deploy/register-task-defs.sh` | Pin task defs to an image digest                                 |
+| `./scripts/deploy/run-migrations.sh`     | One-off ECS migrate task                                         |
+| `./scripts/deploy/update-services.sh`    | Roll api + worker services                                       |
+| `./scripts/deploy/smoke.sh`              | Health + login smoke against API_URL                             |
+| `./scripts/deploy/web-smoke.sh`          | `/login` + `/api/v1/health` via WEB_URL                          |
+| `./scripts/deploy/print-ci-variables.sh` | Print GitLab CI variable values from Terraform outputs           |
 
 Run the CI gates locally before pushing:
 

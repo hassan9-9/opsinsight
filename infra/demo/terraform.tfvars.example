@@ -12,8 +12,12 @@ api_domain_name = "api.opsier.com"
 # Leave empty on the first apply if the zone is not ready; then add ACM CNAMEs manually.
 route53_zone_id = ""
 
-# P8a proves the rewrite path with a local Next.js app. P8b switches this to the Vercel URL.
-web_origin = "http://localhost:3000"
+# Production web on Vercel (P8b). web_origin becomes the API CORS_ORIGIN; the browser normally
+# calls the API same-origin through the Vercel rewrite, so CORS only matters for direct calls.
+web_origin      = "https://app.opsier.com"
+web_domain_name = "app.opsier.com"
+# Use the exact CNAME target Vercel shows for app.opsier.com (Project > Settings > Domains).
+web_cname_target = "cname.vercel-dns.com"
 
 # First apply: keep desired counts at 0 until an image exists in ECR, then deploy scripts
 # register revisions and scale services up (or re-apply with counts 1).
