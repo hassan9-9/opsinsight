@@ -46,3 +46,9 @@ secrets.demo.json
 # Local curl cookie jars (never commit)
 cookies*.txt
 
+# Vercel CLI link metadata and pulled env files (vercel pull / build in CI and locally)
+.vercel/
+
+# Trivy vulnerability DB cache (CI)
+.trivycache/
+

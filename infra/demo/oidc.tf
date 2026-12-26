@@ -12,9 +12,9 @@ resource "aws_iam_openid_connect_provider" "gitlab" {
 }
 
 locals {
-  gitlab_oidc_sub_develop = "project_path:${var.gitlab_project_path}:ref_type:branch:ref:develop"
-  gitlab_oidc_sub_main    = "project_path:${var.gitlab_project_path}:ref_type:branch:ref:main"
-  gitlab_oidc_sub_tags    = "project_path:${var.gitlab_project_path}:ref_type:tag:ref:v*"
+  # MRs and develop build + scan without AWS credentials; only main and v* tags push (ADR-0037).
+  gitlab_oidc_sub_main = "project_path:${var.gitlab_project_path}:ref_type:branch:ref:main"
+  gitlab_oidc_sub_tags = "project_path:${var.gitlab_project_path}:ref_type:tag:ref:v*"
 }
 
 data "aws_iam_policy_document" "ci_push_assume" {
@@ -38,7 +38,6 @@ data "aws_iam_policy_document" "ci_push_assume" {
       test     = "StringLike"
       variable = "gitlab.com:sub"
       values = [
-        local.gitlab_oidc_sub_develop,
         local.gitlab_oidc_sub_main,
         local.gitlab_oidc_sub_tags,
       ]
@@ -119,6 +118,16 @@ resource "aws_iam_role" "ci_deploy" {
 }
 
 data "aws_iam_policy_document" "ci_deploy" {
+  # deploy-api resolves the release digest from ECR by tag (rollback without job artifacts).
+  statement {
+    sid    = "EcrResolveReleaseDigest"
+    effect = "Allow"
+    actions = [
+      "ecr:DescribeImages",
+    ]
+    resources = [aws_ecr_repository.api.arn]
+  }
+
   statement {
     sid    = "EcsTaskDefinitions"
     effect = "Allow"

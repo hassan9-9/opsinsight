@@ -79,3 +79,12 @@ output "acm_validation_records" {
 output "region" {
   value = var.region
 }
+
+output "web_domain_name" {
+  description = "Production web hostname (Vercel custom domain)."
+  value       = var.web_domain_name
+}
+
+output "web_url" {
+  value = "https://${var.web_domain_name}"
+}

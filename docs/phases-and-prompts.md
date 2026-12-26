@@ -9,21 +9,21 @@ How this file is used:
 
 ## Phase table
 
-| Phase | Branch                             | Deliverable                                                                                                                                                                                                               | Prompt state | Status                     |
-| ----- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | -------------------------- |
-| P0    | `feature/project-foundation`       | Monorepo, NestJS app skeleton, Next.js skeleton, shared package, Docker Compose (Postgres, Redis), lint/format/typecheck/test scripts, health endpoints, docs copied in, CI skeleton                                      | Fixed        | Done (merged to `develop`) |
-| P1    | `feature/prisma-schema-and-seed`   | Prisma schema (app + sandbox), migrations, demo dataset seed generator                                                                                                                                                    | Fixed        | Done (merged to `develop`) |
-| P2    | `feature/authentication`           | Auth module (login, refresh rotation, logout, me), users module (admin), guards, decorators                                                                                                                               | Fixed        | Done (merged to `develop`) |
-| P3    | `feature/datasets-and-csv-ingest`  | Datasets module, CSV templates, streaming import with validation and summary, active dataset selection                                                                                                                    | Fixed        | Done (merged to `develop`) |
-| P4    | `feature/analytical-tools`         | Tools module: 7 allowlisted tools with Zod schemas, SQL builders, executor, result shaping, audit writer, unit tests, internal debug endpoint                                                                             | Fixed        | Done (merged to `develop`) |
-| P5    | `feature/chat-and-ai`              | Redis module, AI module (LLM client, prompt, tool loop, budgets, LlmCallAudit), chat module (threads, messages, SSE), shared stream contract, eval script                                                                 | Fixed        | Done (merged to `develop`) |
-| P6    | `feature/reports-and-jobs`         | BullMQ setup, worker mode, reports module, KPI assembly, Markdown rendering, status and retry                                                                                                                             | Fixed        | Done (merged to `develop`) |
-| P7a   | `feature/web-foundation`           | Next.js app shell, auth flow, API client, TanStack Query, shared components, rewrites                                                                                                                                     | Fixed        | Done (merged to `develop`) |
-| P7b   | `feature/web-data-and-ask`         | Data list/detail/upload, Ask threads with SSE streaming, tool-result tables and charts, computed-by panel                                                                                                                 | Fixed        | Done (merged to `develop`) |
-| P7c   | `feature/web-reports-and-activity` | Audit read API, Reports list/detail/download/retry, Activity (tool calls, model calls, usage), Users admin page, polish                                                                                                   | Fixed        | Done (merged to `develop`) |
-| P8a   | `chore/infra-terraform`            | Production Dockerfile; Terraform (VPC, ECR, ECS Fargate api + worker + migrate task, ALB + ACM, ElastiCache Valkey, IAM incl. GitLab OIDC role, Secrets Manager, logs, budget); Neon; manual first deploy; deploy scripts | Fixed        | Next                       |
-| P8b   | `ci/gitlab-pipeline`               | `.gitlab-ci.yml`: infra checks, image build + Trivy + ECR push via OIDC, tag-triggered manual deploy (migrate, api, worker, web), Vercel previews + production from tag, GitHub push mirror                               | Outline      | Not started                |
-| P9    | `docs/v1-release`                  | README, deployment.md final, CHANGELOG, demo script, screenshots, `develop` → `main`, `v1.0.0` tag and first tagged deploy                                                                                                | Outline      | Not started                |
+| Phase | Branch                             | Deliverable                                                                                                                                                                                                                         | Prompt state | Status                     |
+| ----- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | -------------------------- |
+| P0    | `feature/project-foundation`       | Monorepo, NestJS app skeleton, Next.js skeleton, shared package, Docker Compose (Postgres, Redis), lint/format/typecheck/test scripts, health endpoints, docs copied in, CI skeleton                                                | Fixed        | Done (merged to `develop`) |
+| P1    | `feature/prisma-schema-and-seed`   | Prisma schema (app + sandbox), migrations, demo dataset seed generator                                                                                                                                                              | Fixed        | Done (merged to `develop`) |
+| P2    | `feature/authentication`           | Auth module (login, refresh rotation, logout, me), users module (admin), guards, decorators                                                                                                                                         | Fixed        | Done (merged to `develop`) |
+| P3    | `feature/datasets-and-csv-ingest`  | Datasets module, CSV templates, streaming import with validation and summary, active dataset selection                                                                                                                              | Fixed        | Done (merged to `develop`) |
+| P4    | `feature/analytical-tools`         | Tools module: 7 allowlisted tools with Zod schemas, SQL builders, executor, result shaping, audit writer, unit tests, internal debug endpoint                                                                                       | Fixed        | Done (merged to `develop`) |
+| P5    | `feature/chat-and-ai`              | Redis module, AI module (LLM client, prompt, tool loop, budgets, LlmCallAudit), chat module (threads, messages, SSE), shared stream contract, eval script                                                                           | Fixed        | Done (merged to `develop`) |
+| P6    | `feature/reports-and-jobs`         | BullMQ setup, worker mode, reports module, KPI assembly, Markdown rendering, status and retry                                                                                                                                       | Fixed        | Done (merged to `develop`) |
+| P7a   | `feature/web-foundation`           | Next.js app shell, auth flow, API client, TanStack Query, shared components, rewrites                                                                                                                                               | Fixed        | Done (merged to `develop`) |
+| P7b   | `feature/web-data-and-ask`         | Data list/detail/upload, Ask threads with SSE streaming, tool-result tables and charts, computed-by panel                                                                                                                           | Fixed        | Done (merged to `develop`) |
+| P7c   | `feature/web-reports-and-activity` | Audit read API, Reports list/detail/download/retry, Activity (tool calls, model calls, usage), Users admin page, polish                                                                                                             | Fixed        | Done (merged to `develop`) |
+| P8a   | `chore/infra-terraform`            | Production Dockerfile; Terraform (VPC, ECR, ECS Fargate api + worker + migrate task, ALB + ACM, ElastiCache Valkey, IAM incl. GitLab OIDC role, Secrets Manager, logs, budget); Neon; manual first deploy; deploy scripts           | Fixed        | Done (merged to `develop`) |
+| P8b   | `ci/gitlab-pipeline`               | `.gitlab-ci.yml`: infra + shellcheck, image build + Trivy scan (push on `main` and `v*` tags via OIDC), tag-triggered manual deploy (migrate, api, worker, Vercel prod at `app.opsier.com`), Vercel MR previews, GitHub push mirror | Fixed        | Next                       |
+| P9    | `docs/v1-release`                  | README, deployment.md final, CHANGELOG, demo script, screenshots, `develop` → `main`, `v1.0.0` tag and first tagged deploy                                                                                                          | Outline      | Not started                |
 
 v1.1 backlog (not scheduled): `runReadOnlySql` tool with validator and read-only role, PDF export, scheduled reports with email, EIH connector, Prometheus metrics, API integration test suite, dark mode, Redis-backed login throttling, FR-AUTH-6 (self-service password change), un-archive dataset. Infrastructure follow-ups from the P8 re-baseline (ADR-0033): Terraform plan/apply from CI with a separate infra role, Neon branch per merge request for Vercel previews, origin-verify header so only Vercel can reach the ALB, ElastiCache AUTH/RBAC user, Graviton (ARM64) tasks, private subnets + NAT or VPC endpoints for a production environment.
 
@@ -744,7 +744,7 @@ Constraints: follow .cursor/rules. No scheduling, email, or PDF. No infrastructu
 Stop after P7c and report per the workflow rule.
 ```
 
-## P8a: Infrastructure and first deploy (fixed)
+## P8a: Infrastructure and first deploy (fixed, done)
 
 Finalized 2026-12-09 against `develop` at `ff29cd2` (P7c merged). Deployment shape confirmed by Hassan: API and worker on ECS Fargate, web on Vercel, AWS resources in Terraform (ADR-0007, refined by ADR-0033). Postgres on Neon (ADR-0004). Redis on ElastiCache Valkey inside the Terraform stack.
 
@@ -931,19 +931,179 @@ images, or change AWS yourself; provide the commands. Stop after P8a and report 
 workflow rule.
 ```
 
-## P8b: GitLab pipeline and web hosting (outline; finalize when P8a is merged)
+## P8b: GitLab pipeline and web hosting (fixed)
 
-Finalize against what P8a actually produced (script names, role ARNs, task families). Planned scope, per ADR-0006, ADR-0007, and ADR-0033:
+Finalized 2026-12-21 against `develop` at `7e6c82e` (P8a merged). Confirmed choices: production web lives at `https://app.opsier.com` (Route 53 CNAME to Vercel, managed in Terraform); API image builds push to ECR on `main` and `v*` tags only (merge requests and `develop` build and Trivy-scan without pushing).
 
-- Pipeline stages become `install`, `quality`, `test`, `build`, `package`, `deploy`. Existing jobs stay. New `infra` job on merge requests that touch `infra/**`: `terraform fmt -check`, `validate` with `-backend=false`, `tflint`. No AWS credentials in that job. `shellcheck` on `scripts/deploy/*.sh`.
-- `package` (on `develop`, `main`, and `v*` tags): Docker BuildKit build of `apps/api/Dockerfile` with registry cache, Trivy scan of the image (CRITICAL or HIGH with an available fix fails the job; `.trivyignore` with dated reasons), push through `build-and-push.sh` after assuming `opsinsight-ci-push` with GitLab `id_tokens` (`aud: https://gitlab.com`) and `aws sts assume-role-with-web-identity`. No stored AWS keys.
-- `deploy` (only on `v*.*.*` tags, which are protected in GitLab): `when: manual`, `environment: production` with the API URL, `resource_group: production`. Assumes `opsinsight-ci-deploy`, then runs `register-task-defs.sh`, `run-migrations.sh`, `update-services.sh`, and `smoke.sh` (smoke credentials as masked, protected CI variables). Then `deploy-web` runs `vercel pull` / `vercel build --prod` / `vercel deploy --prebuilt --prod` with `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` as masked, protected variables, and a smoke check of the web login page and `/api/v1/health` through the Vercel URL.
-- Vercel: project for `apps/web` (root directory `apps/web`, pnpm workspace install) connected to GitLab for preview deployments on merge requests only. Production deploys on `main` from the Git integration are turned off (`vercel.json` `git.deploymentEnabled`) so production web, like the API, ships only from a tag. Environment variables per environment: `API_URL` (the API domain), `NEXT_PUBLIC_LOCALE`, `NEXT_PUBLIC_CURRENCY`. Previews use the demo API and database (documented; Neon branches per MR are v1.1).
-- After the web has a production URL: set Terraform `web_origin` to it and apply, so `CORS_ORIGIN` matches.
-- Verify through the Vercel URL: the refresh cookie survives a reload, Ask streams token by token (not buffered), and a CSV upload larger than 5 MB succeeds. If the upload fails at Vercel, record it and choose with Hassan between a lower `UPLOAD_MAX_MB` and a direct-to-API upload path (ADR either way).
-- GitHub push mirror from GitLab (fine-grained GitHub token with contents write on that one repository). The README states that CI runs on GitLab and links the pipelines.
-- Rollback: re-run the deploy job of the previous tag (task definitions point at image digests, so this is exact). Migrations must stay backward compatible for one release (expand, then contract), noted in `docs/deployment.md`.
-- ADRs: Vercel production from tag through the CLI (long-lived token scoped and protected, because Vercel has no inbound OIDC for deploys), Trivy policy.
+Inputs Hassan provides before starting (not code):
+
+- GitLab: protected tags `v*`; masked, protected CI/CD variables `SMOKE_EMAIL`, `SMOKE_PASSWORD`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`; plain protected variables from `terraform output` (`AWS_REGION`, `ECR_REPOSITORY_URL`, `CI_PUSH_ROLE_ARN`, `CI_DEPLOY_ROLE_ARN`, `CLUSTER_NAME`, `API_SERVICE_NAME`, `WORKER_SERVICE_NAME`, `API_TASK_FAMILY`, `WORKER_TASK_FAMILY`, `MIGRATE_TASK_FAMILY`, `SUBNET_ID`, `SECURITY_GROUP_ID`, `API_URL`, `WEB_URL`).
+- Vercel: Hobby project linked to the GitLab repository (`hassan.abunaser10/opsinsight`), root directory `apps/web`, custom domain `app.opsier.com` added in the Vercel dashboard (Route 53 CNAME created by Terraform).
+- GitHub: an empty repository plus a fine-grained token (`contents: write` on that one repo) configured as a GitLab push mirror.
+
+Facts (verify against merged P8a at `7e6c82e`; do not re-derive):
+
+- `.gitlab-ci.yml` has stages `install`, `quality`, `test`, `build`. Its `workflow:rules` do not include tags. `default.before_script` runs `corepack` + `pnpm`, so non-Node jobs must override `before_script: []`.
+- `scripts/deploy/build-and-push.sh` always builds and pushes `sha-<12-char-sha>` via `docker buildx build --push` and prints `IMAGE_URI`, `IMAGE_TAG`, `IMAGE_DIGEST`. Because ECR tags are `IMMUTABLE`, re-running on the same commit fails.
+- `scripts/deploy/register-task-defs.sh` prints `<family>=<arn>` lines and has a stray `echo "$ECR_REPOSITORY_URL"` concatenated on line 9.
+- `scripts/deploy/run-migrations.sh`, `update-services.sh`, and `smoke.sh` read all inputs from env vars and are ready to reuse.
+- `infra/demo/oidc.tf`: `ci_push` trusts `develop`, `main`, and `v*` with ECR auth + push on the one repo; `ci_deploy` trusts `v*` only and has ECS/IAM/CloudWatch permissions, but no `ecr:DescribeImages`.
+- `infra/demo/ecr.tf`: `IMMUTABLE` tags; lifecycle policy keeps the last 10 tagged (`any`) images, which can expire release `v*` images.
+- `infra/demo/variables.tf` defaults `web_origin` to `http://localhost:3000`. `apps/web/next.config.ts` rewrites `/api/:path*` to `${API_URL}/api/:path*`. `apps/web/src/lib/api/client.ts` uses `API_BASE = "/api/v1"`, matching the refresh cookie path `/api/v1/auth`.
+- `@opsinsight/web` depends on `@opsinsight/shared` (`workspace:*`), which must be built before `next build`.
+
+```text
+Implement Phase P8b only. Read docs/decisions.md ADR-0006, ADR-0007, ADR-0033, ADR-0034,
+docs/architecture.md section 7, and docs/deployment.md. Inspect .gitlab-ci.yml,
+scripts/deploy/*.sh, infra/demo/{oidc.tf,ecr.tf,dns.tf,variables.tf,terraform.tfvars.example},
+apps/web/{next.config.ts,package.json,.env.example}, and README.md as they exist. The
+repository is the source of truth; the facts listed above docs/phases-and-prompts.md P8b must
+match what you find.
+
+Goal: GitLab CI validates infra and scripts, builds and Trivy-scans the API image (pushing to
+ECR on main and v* tags via OIDC), and deploys both the API/worker and the Vercel production
+web app (https://app.opsier.com) from a protected vX.Y.Z tag with manual approval. Merge
+requests get Vercel previews, and GitHub receives a push mirror.
+
+Deliverables:
+
+1. Pipeline structure (.gitlab-ci.yml):
+   - Add `- if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/` to `workflow:rules`.
+   - Stages: `install`, `quality`, `test`, `build`, `package`, `deploy`.
+   - Keep existing `install`, `format`, `lint`, `typecheck`, `test`, `build` jobs working on
+     MRs, `develop`, `main`, and `v*.*.*` tags.
+   - Non-Node jobs override `before_script: []`.
+
+2. `infra` and `shellcheck` jobs (stage `quality`):
+   - `infra`: runs on MRs and branches when `infra/**` changes. Uses a pinned Terraform image
+     (>= 1.10) and `tflint`; runs `terraform fmt -check -recursive`, `terraform init
+     -backend=false`, `terraform validate` in both `infra/bootstrap` and `infra/demo`, and
+     `tflint --init && tflint`. No AWS credentials.
+   - `shellcheck`: runs on MRs and branches when `scripts/**` changes; runs `shellcheck` on
+     `scripts/**/*.sh`. No AWS credentials.
+
+3. Deploy script updates (scripts/deploy/):
+   - `build-and-push.sh`: make idempotent and scan-first.
+     - Support `PUSH=0` (build + Trivy scan only, no ECR login or push).
+     - When `PUSH=1` (default): if `sha-<12-char-sha>` already exists in ECR, skip the build
+       and reuse its digest; otherwise build with `docker buildx build --platform linux/amd64
+       --load`, run Trivy on the local image (when `SKIP_TRIVY!=1`), then push.
+     - When `RELEASE_TAG` is set: retag the existing `sha-<sha>` manifest in ECR via
+       `aws ecr batch-get-image` + `aws ecr put-image` (no rebuild). If `RELEASE_TAG` already
+       exists with the same digest, succeed without failing; if it exists with a different
+       digest, exit non-zero.
+     - Support optional `OUTPUT_ENV_FILE` writing `IMAGE_URI=...`, `IMAGE_TAG=...`,
+       `IMAGE_DIGEST=...` (dotenv format) for CI artifacts.
+   - `register-task-defs.sh`: remove the stray `echo "$ECR_REPOSITORY_URL"` on line 9 and
+     support optional `OUTPUT_ENV_FILE` writing `API_TASK_DEFINITION=...`,
+     `WORKER_TASK_DEFINITION=...`, `MIGRATE_TASK_DEFINITION=...`.
+   - Keep all scripts `shellcheck`-clean and runnable from Git Bash on Windows.
+
+4. `package` jobs (stage `package`):
+   - `package-scan` (MRs and `develop` when `apps/api/**`, `packages/shared/**`,
+     `apps/api/Dockerfile`, `.dockerignore`, `pnpm-lock.yaml`, or `pnpm-workspace.yaml`
+     change): Docker-in-Docker with pinned versions, `PUSH=0`, builds and runs Trivy without
+     assuming an AWS role.
+   - `package-push` (`main` and `v*.*.*` tags): assumes `opsinsight-ci-push` via OIDC, runs
+     `build-and-push.sh` (passing `RELEASE_TAG=$CI_COMMIT_TAG` on tags), caches the Trivy DB.
+   - Trivy policy: fail on `CRITICAL` or `HIGH` vulnerabilities that have an available fix
+     (`--ignore-unfixed`, `--exit-code 1`). Any temporary suppressions go in a root
+     `.trivyignore` with a comment stating the reason and review date.
+
+5. AWS OIDC helper (scripts/ci/aws-oidc.sh):
+   - Jobs needing AWS request a GitLab `id_tokens` JWT (`GITLAB_OIDC_TOKEN`, `aud:
+     https://gitlab.com`).
+   - `scripts/ci/aws-oidc.sh` writes `$GITLAB_OIDC_TOKEN` to a temp file (`chmod 600`) and
+     exports `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE` (plus `AWS_REGION`). Never
+     echoes the token. No long-lived AWS keys in GitLab.
+
+6. `deploy-api` job (stage `deploy`, `v*.*.*` tags only):
+   - `when: manual`, `resource_group: production`, `environment: { name: production-api, url:
+     $API_URL }`.
+   - Assumes `opsinsight-ci-deploy` via OIDC.
+   - Resolves `IMAGE_DIGEST` directly from ECR by tag `$CI_COMMIT_TAG` (`aws ecr
+     describe-images`), so rollback by re-running an older tag's deploy job does not depend on
+     expired job artifacts.
+   - Runs `register-task-defs.sh`, `run-migrations.sh`, `update-services.sh`, and `smoke.sh`
+     (using masked, protected `SMOKE_EMAIL` / `SMOKE_PASSWORD`).
+
+7. `deploy-web` job (stage `deploy`, `v*.*.*` tags only):
+   - `needs: ["deploy-api"]`, `resource_group: production`, `environment: { name: production,
+     url: https://app.opsier.com }`.
+   - Uses a pinned `vercel` CLI version (`npx --yes vercel@<version>` or installed in the job)
+     with masked, protected `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`:
+     `vercel pull --yes --environment=production`, `vercel build --prod`,
+     `vercel deploy --prebuilt --prod`.
+   - Post-deploy web smoke check: `GET https://app.opsier.com/login` returns 200 and
+     `GET https://app.opsier.com/api/v1/health` returns 200 through the Vercel rewrite.
+
+8. Vercel project configuration (apps/web/vercel.json):
+   - Configure workspace install from repo root and build command that builds
+     `@opsinsight/shared` before `@opsinsight/web`.
+   - Set `git.deploymentEnabled: { main: false }` so Vercel's Git integration creates preview
+     deployments on MRs/branches only, and production ships exclusively from the tag pipeline.
+   - Document required Vercel env vars (`API_URL=https://api.opsier.com`, `NEXT_PUBLIC_LOCALE`,
+     `NEXT_PUBLIC_CURRENCY` for Production and Preview; previews share the demo API).
+
+9. Terraform updates (infra/demo/; Hassan runs `terraform apply`):
+   - `oidc.tf`: remove `develop` from `ci_push` trust (`main` and `v*` only); add
+     `ecr:DescribeImages` on `aws_ecr_repository.api.arn` to `ci_deploy`.
+   - `ecr.tf`: update lifecycle policy rules in priority order: (1) expire untagged images
+     after 7 days, (2) keep the last 20 `v`-prefixed images, (3) keep the last 15 `sha-`
+     images. Verify ECR rule priority semantics so `v*` release images are never expired by
+     the `sha-` rule.
+   - `variables.tf` + `dns.tf`: add `web_domain_name` (default `app.opsier.com`) and, when
+     `route53_zone_id` is set, create the Route 53 CNAME pointing `app.opsier.com` to Vercel
+     (document the exact target Vercel gives or `cname.vercel-dns.com`).
+   - `terraform.tfvars.example`: set `web_origin = "https://app.opsier.com"` and
+     `web_domain_name = "app.opsier.com"`.
+   - Optional helper `scripts/deploy/print-ci-variables.sh` that reads `terraform output` and
+     prints the non-secret `KEY=value` pairs to paste into GitLab CI/CD variables.
+
+10. GitHub push mirror and README:
+    - Document the GitLab -> GitHub push mirror setup (fine-grained GitHub token with
+      `contents: write` on that one repository).
+    - Update `README.md` to state that CI runs on GitLab and add the GitLab pipeline badge and
+      link.
+
+11. Production verification through https://app.opsier.com:
+    - Refresh cookie survives a page reload (same-origin `/api/v1/auth` through Vercel rewrite).
+    - Ask streams token by token (not buffered).
+    - A CSV upload larger than 5 MB succeeds through the Vercel rewrite. If Vercel rejects it,
+      stop and record the finding, then choose with Hassan between lowering `UPLOAD_MAX_MB` or
+      adding a direct-to-API upload path (ADR either way).
+    - Login throttling sees the client IP (`TRUST_PROXY_HOPS=2`).
+
+12. Docs and ADRs:
+    - Update `docs/deployment.md`: add CI/CD variables table (names only, never values),
+      protected tags setup, Vercel project setup, tag release flow, rollback procedure (re-run
+      the previous tag's `deploy-api` + `deploy-web` jobs), backward-compatible migrations rule
+      (expand, then contract), and GitHub push mirror. Remove the "P8a local web" caveats.
+    - Append ADRs to `docs/decisions.md` (continue from ADR-0034): Vercel production from tag
+      via CLI with a scoped, protected token; Trivy severity/ignore-unfixed policy; image
+      promotion by commit SHA under immutable ECR tags (MRs/`develop` scan-only, `main`/tags
+      push); `app.opsier.com` as the production web domain.
+    - Update `docs/architecture.md` section 7 (CI pushes on `main` and tags; web at
+      `app.opsier.com`) and `docs/progress.md`.
+
+Manual verification to provide:
+- Open an MR touching `infra/` -> `infra` and `shellcheck` jobs pass.
+- Open an MR touching `apps/api/` -> `package-scan` builds and Trivy-scans without pushing.
+- Merge to `main` -> `package-push` pushes `sha-<commit>` to ECR.
+- Push a pre-v1 rehearsal tag (e.g. `v0.8.0`) -> `package-push` reuses the `sha-<commit>`
+  image and adds the `v0.8.0` tag; trigger manual `deploy-api` -> migrate, service updates,
+  and API smoke pass -> `deploy-web` deploys Vercel production and web smoke passes.
+- Through `https://app.opsier.com`: sign in, reload (session persists), stream an Ask answer,
+  upload a >5 MB CSV, generate a weekly report to `DONE`.
+- Rehearse rollback by re-running an earlier tag's deploy jobs.
+- Confirm the GitHub mirror shows the latest commits.
+
+Constraints: follow .cursor/rules. No application code changes outside scripts/CI/infra/web
+config. Do not run `terraform apply`, push images, or mutate AWS/GitLab/Vercel yourself;
+provide the commands and checklist. No secrets in YAML, scripts, logs, or docs.
+`pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` must still pass.
+Stop after P8b and report per the workflow rule.
+```
 
 ## P9: Release (outline; finalize when P8b is merged)
 
@@ -953,7 +1113,7 @@ Finalize against what P8a actually produced (script names, role ARNs, task famil
 - `CHANGELOG.md` from v0.1.0 to v1.0.0 by phase.
 - Demo script (5 minutes: sign in, demo dataset, three reference questions, a weekly report, Activity), screenshots in `docs/screenshots/`, a short interview walkthrough (why tools-only, why Postgres, why NestJS, why ECS + Terraform + Vercel, how it differs from EIH).
 - SRS section 7 acceptance checklist ticked with evidence links.
-- Release flow owned by Hassan: merge `develop` into `main`, tag `v1.0.0` on `main`, run the manual deploy job, confirm smoke checks, create the GitLab release with the CHANGELOG section. Afterwards, scale-down or teardown per `docs/deployment.md` when not demoing.
+- Release flow owned by Hassan (using the P8b tag pipeline): merge `develop` into `main`, tag `v1.0.0` on `main`, run the manual deploy jobs, confirm smoke checks, create the GitLab release with the CHANGELOG section. Afterwards, scale-down or teardown per `docs/deployment.md` when not demoing.
 
 ---
 
@@ -963,3 +1123,4 @@ Finalize against what P8a actually produced (script names, role ARNs, task famil
 - 2026-11-07: P0 to P4 marked done (merged to `develop`). P5 finalized against the merged code: adds a shared Redis module, a project-owned SSE event contract in `packages/shared`, server-side chart mapping, `AiService.generateText` for P6, and the eval script layout. P6 and P7a promoted from outline to fixed. P7c now also carries the audit read API. Backlog extended with items deferred during P2 and P3.
 - 2026-11-18: P5, P6, P7a marked done (merged to `develop`). P7b and P7c finalized against the merged web foundation and API contracts: P7b owns the SSE consumer (fetch + ReadableStream), stream-to-parts reducer, tool-result tables and Recharts charts, Data upload flow; P7c owns the audit read API (paginated, filtered, daily usage), Reports UI with polling, Activity tabs, Users admin page, and the polish pass. P8a, P8b, P9 outlines expanded with concrete scope (remote state, OIDC deploy role, resource groups, Vercel wiring, release checklist).
 - 2026-12-09: P7b and P7c marked done (merged to `develop` at `465f075` and `ff29cd2`). P8a finalized as a fixed prompt for the confirmed shape (ECS Fargate api + worker, Vercel web, Terraform; ADR-0033): production Dockerfile with `prisma` as a runtime dependency, `TRUST_PROXY_HOPS`, S3-native Terraform state locking, no NAT (public-subnet tasks locked to the ALB), ElastiCache Valkey with `noeviction`, secret values kept out of Terraform state, separate migrate task definition, GitLab OIDC push/deploy roles, budget alert, and bash deploy scripts reused by P8b. P8b outline now ships Vercel production from the tag via the CLI, keeps Terraform apply manual in v1, and verifies uploads and SSE through Vercel rewrites. P9 outline adds the release flow and a secret scan. Backlog extended with infrastructure follow-ups.
+- 2026-12-21: P8a marked done (merged to `develop` at `7e6c82e`). P8b finalized as a fixed prompt grounded in the merged P8a scripts, OIDC roles, ECR lifecycle policy, and `.gitlab-ci.yml`: web at `https://app.opsier.com` (Route 53 CNAME in Terraform), image push on `main` and `v*` tags only (MRs and `develop` build + Trivy-scan without pushing), idempotent/scan-first `build-and-push.sh`, `register-task-defs.sh` cleanup, `ecr:DescribeImages` on `ci_deploy`, separate `v*`/`sha-` ECR lifecycle rules, Vercel production from tag via CLI, and GitHub push mirror.

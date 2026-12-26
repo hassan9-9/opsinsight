@@ -54,3 +54,15 @@ resource "aws_route53_record" "api_alias" {
     evaluate_target_health = true
   }
 }
+
+# Production web on Vercel. Add the domain in the Vercel dashboard first; Vercel issues the TLS
+# certificate once this record resolves.
+resource "aws_route53_record" "web_cname" {
+  count = local.create_route53 ? 1 : 0
+
+  zone_id = var.route53_zone_id
+  name    = var.web_domain_name
+  type    = "CNAME"
+  ttl     = 300
+  records = [var.web_cname_target]
+}

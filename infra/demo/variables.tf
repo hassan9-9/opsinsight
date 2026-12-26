@@ -16,9 +16,21 @@ variable "route53_zone_id" {
 }
 
 variable "web_origin" {
-  description = "CORS_ORIGIN for the API. P8a uses http://localhost:3000; P8b switches to the Vercel URL."
+  description = "CORS_ORIGIN for the API: the production web origin (https://app.opsier.com in the demo)."
   type        = string
   default     = "http://localhost:3000"
+}
+
+variable "web_domain_name" {
+  description = "Production web hostname served by Vercel. A Route 53 CNAME is created when route53_zone_id is set."
+  type        = string
+  default     = "app.opsier.com"
+}
+
+variable "web_cname_target" {
+  description = "CNAME target Vercel shows for web_domain_name (Project > Settings > Domains). Generic value: cname.vercel-dns.com."
+  type        = string
+  default     = "cname.vercel-dns.com"
 }
 
 variable "image_tag" {

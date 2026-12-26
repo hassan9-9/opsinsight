@@ -435,3 +435,53 @@ Decision:
   - Neon URLs omit `pgbouncer=true` because Prisma 7 talks through `@prisma/adapter-pg`.
 
 Reason: Keeps the production image minimal and reproducible, makes migrations a first-class container command, and closes the proxy-hop and TLS Redis gaps that would break throttling and BullMQ against the demo topology.
+
+## ADR-0035 Vercel production from the tag pipeline via the CLI
+
+Status: Accepted (P8b)
+
+Decision:
+
+- Production web deploys only from a protected `vX.Y.Z` tag, in the GitLab job `deploy-web`, after `deploy-api` succeeds: `vercel pull --environment=production`, `vercel build --prod`, `vercel deploy --prebuilt --prod` with a pinned CLI (`vercel@69.8.0`), then `web-smoke.sh`.
+- `apps/web/vercel.json` sets `git.deploymentEnabled.main = false`, so a push to `main` does not create a production deployment. Merge requests keep Vercel Git preview deployments.
+- `vercel.json` installs the whole pnpm workspace from the repository root (`cd ../.. && pnpm install --frozen-lockfile`) and builds `@opsinsight/shared` before `@opsinsight/web`. Vercel uses `pnpm@11.15.1` from `packageManager` through `ENABLE_EXPERIMENTAL_COREPACK=1`.
+- `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` are masked, protected GitLab variables, so only protected refs see them. Both deploy jobs share `resource_group: production` so two releases never interleave.
+
+Reason: API and web ship from the same tag and the same approval, matching "deploys trigger from tags only". Building in CI (`--prebuilt`) means the smoke-tested pipeline is what gets deployed.
+
+Trade-offs: Vercel has no inbound OIDC, so a long-lived token is required; it is scoped, protected, and rotated. Production web builds count against the GitLab runner minutes rather than Vercel build minutes.
+
+## ADR-0036 Trivy image policy
+
+Status: Accepted (P8b)
+
+Decision:
+
+- Every API image build runs Trivy 0.76.x before push: `--scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile .trivyignore`. Fixable HIGH or CRITICAL findings fail the job.
+- Order of fixes: upgrade the direct dependency; else a same-major `overrides` entry in `pnpm-workspace.yaml` for the transitive package (removed once the parent ships the fix); else a `.trivyignore` entry with package, reason, and a review date.
+- The runtime image deletes the bundled `npm`, `npx`, and `corepack` CLIs. The container only runs `node` and the deployed Prisma CLI; the bundled npm carried its own vulnerable dependencies.
+- Baseline at P8b: overrides for `body-parser`, `cross-spawn`, `effect`, `multer`, `mysql2`, `proxy-addr`, `undici`; one suppression, `deepmerge-ts` (reached only through `@prisma/config` when the CLI loads `prisma.config.ts`; the fix is a new major that Prisma 7.10 does not accept), review by 2027-03-31.
+- The Trivy binary in CI is downloaded at a pinned version and verified against the release checksum file. The vulnerability DB is cached per Trivy version.
+
+Reason: A blocking but fixable-only policy keeps the gate meaningful without failing on CVEs nobody can fix yet. Overrides are visible in one file and reviewed like code.
+
+## ADR-0037 Image promotion by commit SHA under immutable tags
+
+Status: Accepted (P8b)
+
+Decision:
+
+- ECR tags stay `IMMUTABLE`. Each image is pushed once as `sha-<first 12 of commit>`. A release tag `vX.Y.Z` is added to the existing digest with `batch-get-image` + `put-image` (no rebuild). Reruns are idempotent: an existing `sha-` tag skips the build; an existing release tag on the same digest succeeds; on another digest the job fails.
+- Merge requests and `develop` build and scan only (`PUSH=0`, no AWS role). `main` and protected `v*` tags push. The OIDC trust for the push role is `main` and `v*` tags; `develop` was removed. The deploy role trusts `v*` tags only and gains `ecr:DescribeImages` to resolve a tag's digest.
+- Deploy resolves `IMAGE_DIGEST` from ECR by tag, so rollback is "re-run the older tag's deploy jobs" and does not depend on expired job artifacts.
+- Lifecycle: untagged images expire after 7 days; keep the last 20 `v` images; keep the last 15 `sha-` images. Release images carry both tags but are claimed by the `v` rule first, so the `sha-` rule never expires them.
+
+Reason: What was tested on `main` is byte-for-byte what deploys from the tag. No push credentials exist for unreviewed branches.
+
+## ADR-0038 Production web domain `app.opsier.com`
+
+Status: Accepted (P8b)
+
+Decision: Production web is `https://app.opsier.com` on Vercel. Terraform (`infra/demo/dns.tf`) creates a Route 53 CNAME to `web_cname_target` (default `cname.vercel-dns.com`) when `create_route53` is on. `web_origin` (CORS) is `https://app.opsier.com`. The API stays at `api.opsier.com`.
+
+Reason: Both hostnames live in the one Route 53 zone Terraform already manages, and the web host is a sibling of the API host. Browser traffic stays same-origin through the Next rewrite, and the refresh cookie is first-party on `app.opsier.com`.
