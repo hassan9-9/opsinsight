@@ -1,26 +1,30 @@
-import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { Redis } from "ioredis";
-import { Pool } from "pg";
+import { InjectQueue } from "@nestjs/bullmq";
+import { Inject, Injectable, Optional } from "@nestjs/common";
+import type { Redis } from "ioredis";
+import { Queue } from "bullmq";
 
-import type { DependencyCheck, Liveness, Readiness } from "@opsinsight/shared";
+import type { DependencyCheck, Liveness, QueueCountsCheck, Readiness } from "@opsinsight/shared";
 
-import { AppConfigService } from "../../config/config.service";
+import { PrismaService } from "../../prisma/prisma.service";
+import { REDIS_CLIENT } from "../../redis/redis.constants";
 import { APP_VERSION } from "../../version";
+import { REPORTS_QUEUE } from "../reports/reports.constants";
 
 const CHECK_TIMEOUT_MS = 2_000;
 
 /**
- * Liveness: the process is up. Readiness: the process can serve traffic (Postgres and Redis
- * reachable). Phase P0 checks Postgres with a tiny dedicated `pg` pool; Phase P1 replaces that
- * with Prisma. Redis stays on ioredis, which BullMQ also uses.
+ * Liveness: the process is up. Readiness: Postgres, Redis, and (when Redis is up) reports
+ * queue counts. Redis uses the shared ioredis client from RedisModule.
  */
 @Injectable()
-export class HealthService implements OnModuleDestroy {
+export class HealthService {
   private readonly startedAt = Date.now();
-  private pgPool: Pool | undefined;
-  private redis: Redis | undefined;
 
-  constructor(private readonly config: AppConfigService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Optional() @InjectQueue(REPORTS_QUEUE) private readonly reportsQueue?: Queue,
+  ) {}
 
   liveness(): Liveness {
     return {
@@ -34,23 +38,25 @@ export class HealthService implements OnModuleDestroy {
 
   async readiness(): Promise<Readiness> {
     const [postgres, redis] = await Promise.all([this.checkPostgres(), this.checkRedis()]);
-    const allUp = postgres.status === "up" && redis.status === "up";
+    const reportsQueue =
+      redis.status === "up" ? await this.checkReportsQueue() : { status: "skipped" as const };
+
+    const allUp =
+      postgres.status === "up" &&
+      redis.status === "up" &&
+      (reportsQueue.status === "up" || reportsQueue.status === "skipped");
+
     return {
       status: allUp ? "ready" : "degraded",
-      checks: { postgres, redis },
+      checks: { postgres, redis, reportsQueue },
       timestamp: new Date().toISOString(),
     };
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await Promise.allSettled([this.pgPool?.end(), this.redis?.quit()]);
   }
 
   private async checkPostgres(): Promise<DependencyCheck> {
     const started = Date.now();
     try {
-      const pool = this.getPgPool();
-      await withTimeout(pool.query("SELECT 1"), CHECK_TIMEOUT_MS);
+      await withTimeout(this.prisma.$queryRaw`SELECT 1`, CHECK_TIMEOUT_MS);
       return { status: "up", latencyMs: Date.now() - started };
     } catch (error) {
       return { status: "down", latencyMs: Date.now() - started, reason: sanitize(error) };
@@ -60,8 +66,10 @@ export class HealthService implements OnModuleDestroy {
   private async checkRedis(): Promise<DependencyCheck> {
     const started = Date.now();
     try {
-      const client = this.getRedis();
-      const pong: string = await withTimeout(client.ping(), CHECK_TIMEOUT_MS);
+      if (this.redis.status === "wait") {
+        await withTimeout(this.redis.connect(), CHECK_TIMEOUT_MS);
+      }
+      const pong: string = await withTimeout(this.redis.ping(), CHECK_TIMEOUT_MS);
       if (pong !== "PONG") {
         throw new Error(`Unexpected PING reply: ${pong}`);
       }
@@ -71,25 +79,26 @@ export class HealthService implements OnModuleDestroy {
     }
   }
 
-  private getPgPool(): Pool {
-    this.pgPool ??= new Pool({
-      connectionString: this.config.get("DATABASE_URL"),
-      max: 1,
-      connectionTimeoutMillis: CHECK_TIMEOUT_MS,
-    });
-    return this.pgPool;
-  }
-
-  private getRedis(): Redis {
-    this.redis ??= new Redis(this.config.get("REDIS_URL"), {
-      lazyConnect: true,
-      maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
-      connectTimeout: CHECK_TIMEOUT_MS,
-      // Health checks must not spam reconnect attempts while infrastructure is down.
-      retryStrategy: () => null,
-    });
-    return this.redis;
+  private async checkReportsQueue(): Promise<QueueCountsCheck> {
+    const started = Date.now();
+    if (!this.reportsQueue) {
+      return { status: "skipped", reason: "QueueNotRegistered" };
+    }
+    try {
+      const counts = await withTimeout(
+        this.reportsQueue.getJobCounts("waiting", "active", "failed"),
+        CHECK_TIMEOUT_MS,
+      );
+      return {
+        status: "up",
+        waiting: counts.waiting ?? 0,
+        active: counts.active ?? 0,
+        failed: counts.failed ?? 0,
+        latencyMs: Date.now() - started,
+      };
+    } catch (error) {
+      return { status: "down", latencyMs: Date.now() - started, reason: sanitize(error) };
+    }
   }
 }
 
@@ -105,7 +114,6 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-/** Error messages from drivers can embed hosts or credentials; keep only the error class/code. */
 function sanitize(error: unknown): string {
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;

@@ -1,0 +1,363 @@
+// OpsInsight data model. App tables live in Postgres schema "app".
+// Sandbox fact tables live in schema "sandbox" (ADR-0014).
+// Connection URLs are not stored here: prisma.config.ts points the CLI at DIRECT_URL,
+// and PrismaService points the running API at DATABASE_URL.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  // Nest compiles CommonJS. tsconfig module is NodeNext, which Prisma would otherwise
+  // treat as ESM (ADR-0015).
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["app", "sandbox"]
+}
+
+// --- enums (app schema; sandbox tables do not use them) ---
+
+enum UserRole {
+  ADMIN
+  VIEWER
+
+  @@schema("app")
+}
+
+enum DatasetSource {
+  SEED
+  CSV
+  EIH
+
+  @@schema("app")
+}
+
+enum DatasetStatus {
+  IMPORTING
+  READY
+  FAILED
+  ARCHIVED
+
+  @@schema("app")
+}
+
+// The ERD names the column but does not list values. A single file import is
+// running, succeeded, or failed. Dataset lifecycle stays on DatasetStatus.
+enum ImportRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+
+  @@schema("app")
+}
+
+enum ImportFileType {
+  PRODUCTS
+  STORES
+  SALES
+  INVENTORY
+
+  @@schema("app")
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+  TOOL
+
+  @@schema("app")
+}
+
+enum ToolCallStatus {
+  OK
+  INVALID_ARGS
+  ERROR
+
+  @@schema("app")
+}
+
+// The ERD names the column but does not list values. Provider failures are ERROR.
+enum LlmCallStatus {
+  OK
+  ERROR
+
+  @@schema("app")
+}
+
+enum ReportStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+
+  @@schema("app")
+}
+
+// --- app tables ---
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String
+  role         UserRole
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
+
+  // One READY dataset selected for Ask and Reports. Cleared when that dataset is deleted.
+  activeDatasetId String?  @db.Uuid
+  activeDataset   Dataset? @relation("ActiveDataset", fields: [activeDatasetId], references: [id], onDelete: SetNull)
+
+  refreshTokens RefreshToken[]
+  datasets      Dataset[]       @relation("DatasetCreatedBy")
+  threads       ChatThread[]
+  reports       Report[]
+  toolCalls     ToolCallAudit[]
+  llmCalls      LlmCallAudit[]
+
+  @@index([activeDatasetId])
+  @@schema("app")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // SHA-256 hex of the opaque token. Unique so rotation can look the row up.
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@schema("app")
+}
+
+model Dataset {
+  id          String         @id @default(uuid()) @db.Uuid
+  name        String
+  source      DatasetSource
+  status      DatasetStatus
+  dateFrom    DateTime?      @db.Date
+  dateTo      DateTime?      @db.Date
+  rowCounts   Json?
+  createdById String         @db.Uuid
+  createdBy   User           @relation("DatasetCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime       @default(now())
+  deletedAt   DateTime?
+
+  imports             ImportRun[]
+  activeFor           User[]              @relation("ActiveDataset")
+  stores              Store[]
+  categories          Category[]
+  products            Product[]
+  salesLines          SalesLine[]
+  inventorySnapshots  InventorySnapshot[]
+  threads             ChatThread[]
+  reports             Report[]
+  toolCalls           ToolCallAudit[]
+
+  @@schema("app")
+}
+
+model ImportRun {
+  id               String          @id @default(uuid()) @db.Uuid
+  datasetId        String          @db.Uuid
+  dataset          Dataset         @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  fileType         ImportFileType
+  accepted         Int             @default(0)
+  rejected         Int             @default(0)
+  rejectedSamples  Json            @default("[]")
+  status           ImportRunStatus
+  // Set when the run fails. Header mismatches and write crashes both land here.
+  error            String?         @db.Text
+  startedAt        DateTime        @default(now())
+  finishedAt       DateTime?
+
+  @@index([datasetId])
+  @@schema("app")
+}
+
+model ChatThread {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  datasetId String   @db.Uuid
+  dataset   Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime @default(now())
+
+  messages ChatMessage[]
+
+  @@index([userId])
+  @@index([datasetId])
+  @@schema("app")
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  threadId  String   @db.Uuid
+  thread    ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  role      ChatRole
+  content   String   @db.Text
+  parts     Json?
+  createdAt DateTime @default(now())
+
+  toolCalls ToolCallAudit[]
+  llmCalls  LlmCallAudit[]
+
+  @@index([threadId])
+  @@schema("app")
+}
+
+model ToolCallAudit {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @db.Uuid
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  datasetId     String         @db.Uuid
+  dataset       Dataset        @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  messageId     String?        @db.Uuid
+  message       ChatMessage?   @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  reportId      String?        @db.Uuid
+  report        Report?        @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  toolName      String
+  args          Json
+  rowCount      Int
+  durationMs    Int
+  status        ToolCallStatus
+  error         String?
+  correlationId String
+  createdAt     DateTime       @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@schema("app")
+}
+
+model LlmCallAudit {
+  id               String        @id @default(uuid()) @db.Uuid
+  userId           String        @db.Uuid
+  user             User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  messageId        String?       @db.Uuid
+  message          ChatMessage?  @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  reportId         String?       @db.Uuid
+  report           Report?       @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  model            String
+  promptTokens     Int
+  completionTokens Int
+  durationMs       Int
+  costEstimate     Decimal       @db.Decimal(18, 4)
+  status           LlmCallStatus
+  correlationId    String
+  createdAt        DateTime      @default(now())
+
+  @@index([userId, createdAt])
+  @@schema("app")
+}
+
+model Report {
+  id            String       @id @default(uuid()) @db.Uuid
+  datasetId     String       @db.Uuid
+  dataset       Dataset      @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  requestedById String       @db.Uuid
+  requestedBy   User         @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  weekStart     DateTime     @db.Date
+  status        ReportStatus
+  contentMd     String?      @db.Text
+  kpis          Json?
+  jobId         String?
+  error         String?
+  createdAt     DateTime     @default(now())
+  finishedAt    DateTime?
+
+  toolCalls ToolCallAudit[]
+  llmCalls  LlmCallAudit[]
+
+  @@unique([datasetId, weekStart])
+  @@index([requestedById])
+  @@schema("app")
+}
+
+// --- sandbox fact tables ---
+
+model Store {
+  id         String  @id @default(uuid()) @db.Uuid
+  datasetId  String  @db.Uuid
+  dataset    Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  externalId String
+  name       String
+
+  salesLines         SalesLine[]
+  inventorySnapshots InventorySnapshot[]
+
+  @@unique([datasetId, externalId])
+  @@schema("sandbox")
+}
+
+model Category {
+  id        String  @id @default(uuid()) @db.Uuid
+  datasetId String  @db.Uuid
+  dataset   Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  name      String
+
+  products Product[]
+
+  @@unique([datasetId, name])
+  @@schema("sandbox")
+}
+
+model Product {
+  id         String   @id @default(uuid()) @db.Uuid
+  datasetId  String   @db.Uuid
+  dataset    Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  externalId String
+  name       String
+  categoryId String   @db.Uuid
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  unitPrice  Decimal  @db.Decimal(18, 4)
+  unitCost   Decimal  @db.Decimal(18, 4)
+
+  salesLines         SalesLine[]
+  inventorySnapshots InventorySnapshot[]
+
+  @@unique([datasetId, externalId])
+  @@index([datasetId, categoryId])
+  @@schema("sandbox")
+}
+
+model SalesLine {
+  id           BigInt   @id @default(autoincrement())
+  datasetId    String   @db.Uuid
+  dataset      Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  businessDate DateTime @db.Date
+  storeId      String   @db.Uuid
+  store        Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  productId    String   @db.Uuid
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity     Decimal  @db.Decimal(18, 4)
+  netAmount    Decimal  @db.Decimal(18, 4)
+  grossAmount  Decimal  @db.Decimal(18, 4)
+  checkRef     String
+
+  @@index([datasetId, businessDate])
+  @@index([datasetId, productId, businessDate])
+  @@index([datasetId, storeId, businessDate])
+  @@schema("sandbox")
+}
+
+model InventorySnapshot {
+  id           BigInt   @id @default(autoincrement())
+  datasetId    String   @db.Uuid
+  dataset      Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  snapshotDate DateTime @db.Date
+  storeId      String   @db.Uuid
+  store        Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  productId    String   @db.Uuid
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  onHandQty    Decimal  @db.Decimal(18, 4)
+  reorderLevel Decimal  @db.Decimal(18, 4)
+
+  @@index([datasetId, snapshotDate])
+  @@schema("sandbox")
+}

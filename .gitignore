@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+# Local/CI pnpm store when store-dir is set inside the repo (.gitlab-ci.yml).
+.pnpm-store/
 
 # Environment files (examples are committed)
 .env
@@ -26,13 +28,27 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
-# Prisma (generated client lives in node_modules; migrations are committed)
-apps/api/prisma/generated/
+# Prisma generated client (migrations under apps/api/prisma/migrations are committed)
+apps/api/src/generated/
 
 # Terraform (P8a)
 infra/**/.terraform/
 infra/**/*.tfstate
 infra/**/*.tfstate.backup
 infra/**/*.tfvars
-!infra/**/*.example.tfvars
+!infra/**/*.tfvars.example
+infra/**/backend.hcl
+infra/**/*.tfplan
+# Uncommitted Secrets Manager payload (never commit)
+secrets.demo.json
+**/secrets.demo.json
+
+# Local curl cookie jars (never commit)
+cookies*.txt
+
+# Vercel CLI link metadata and pulled env files (vercel pull / build in CI and locally)
+.vercel/
+
+# Trivy vulnerability DB cache (CI)
+.trivycache/
 

@@ -3,6 +3,7 @@ import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { Logger } from "nestjs-pino";
 import { cleanupOpenApiDoc } from "nestjs-zod";
@@ -10,6 +11,7 @@ import { cleanupOpenApiDoc } from "nestjs-zod";
 import { AppModule } from "./app.module";
 import { correlationIdMiddleware } from "./common/correlation-id";
 import { AppConfigService } from "./config/config.service";
+import { REFRESH_COOKIE_NAME } from "./modules/auth/refresh-token";
 import { APP_VERSION } from "./version";
 
 export const API_PREFIX = "api/v1";
@@ -23,6 +25,7 @@ async function bootstrap(): Promise<void> {
 
   // Correlation id must be assigned before pino-http logs the request.
   app.use(correlationIdMiddleware);
+  app.use(cookieParser());
   app.use(helmet());
   app.enableCors({
     origin: config.get("CORS_ORIGIN"),
@@ -32,7 +35,8 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix(API_PREFIX);
   app.enableShutdownHooks();
   // Behind Vercel rewrites / an ALB the client IP and protocol arrive in X-Forwarded-* headers.
-  app.set("trust proxy", 1);
+  // Production sets TRUST_PROXY_HOPS=2 (Vercel edge, then ALB) so req.ip and the throttler see the client.
+  app.set("trust proxy", config.get("TRUST_PROXY_HOPS"));
 
   if (!config.isProduction) {
     const document = SwaggerModule.createDocument(
@@ -42,6 +46,11 @@ async function bootstrap(): Promise<void> {
         .setDescription("AI operations assistant: datasets, questions, reports, audit.")
         .setVersion(APP_VERSION)
         .addBearerAuth()
+        .addCookieAuth(REFRESH_COOKIE_NAME, {
+          type: "apiKey",
+          in: "cookie",
+          name: REFRESH_COOKIE_NAME,
+        })
         .build(),
     );
     SwaggerModule.setup("docs", app, cleanupOpenApiDoc(document));

@@ -17,6 +17,16 @@ export const dependencyCheckSchema = z.object({
 });
 export type DependencyCheck = z.infer<typeof dependencyCheckSchema>;
 
+export const queueCountsCheckSchema = z.object({
+  status: dependencyStatusSchema,
+  waiting: z.number().int().nonnegative().optional(),
+  active: z.number().int().nonnegative().optional(),
+  failed: z.number().int().nonnegative().optional(),
+  latencyMs: z.number().int().nonnegative().optional(),
+  reason: z.string().optional(),
+});
+export type QueueCountsCheck = z.infer<typeof queueCountsCheckSchema>;
+
 export const livenessSchema = z.object({
   status: z.literal("ok"),
   service: z.literal("opsinsight-api"),
@@ -31,6 +41,8 @@ export const readinessSchema = z.object({
   checks: z.object({
     postgres: dependencyCheckSchema,
     redis: dependencyCheckSchema,
+    /** Present when Redis is up; skipped when Redis is down. */
+    reportsQueue: queueCountsCheckSchema.optional(),
   }),
   timestamp: z.string(),
 });

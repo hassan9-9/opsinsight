@@ -1,0 +1,57 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`renderReportMarkdown > matches the expected Markdown snapshot 1`] = `
+"# Weekly management report — Demo Restaurant Group
+
+Week: **2025-12-22** to **2025-12-28** (compared with 2025-12-15 to 2025-12-21)
+
+## Headline KPIs
+
+| Metric | Value |
+| --- | ---: |
+| Net sales | 150.00 |
+| Quantity | 15 |
+| Average ticket (net / qty) | 10.00 |
+| Previous week net sales | 100.00 |
+| Week-over-week change | 50.00 (50.00%) |
+
+## Daily sales (current week)
+
+| Day | Net sales | Quantity |
+| --- | ---: | ---: |
+| 2025-12-22 | 150.00 | 15 |
+
+## Top sellers
+
+| Product | Category | Net sales | Quantity |
+| --- | --- | ---: | ---: |
+| Burger | Mains | 80.00 | 4 |
+
+## Declining products
+
+| Product | Category | Current | Comparison | Change % |
+| --- | --- | ---: | ---: | ---: |
+| Soup | Starters | 40.00 | 50.00 | -20% |
+
+## Category mix
+
+| Category | Net sales | Quantity |
+| --- | ---: | ---: |
+| Mains | 80.00 | 4 |
+
+## Low stock
+
+| Product | Store | On hand | Reorder level | Snapshot |
+| --- | --- | ---: | ---: | --- |
+| Fries | Downtown | 2 | 10 | 2025-12-28 |
+
+## Action items
+
+1. Restock fries at Downtown.
+2. Promote burgers.
+
+---
+
+_Generated 2026-01-01T00:00:00.000Z · model gpt-4o-mini_
+"
+`;
