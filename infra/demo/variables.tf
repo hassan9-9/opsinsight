@@ -76,6 +76,12 @@ variable "gitlab_project_path" {
   default     = "hassan.abunaser10/opsinsight"
 }
 
+variable "gitlab_project_id" {
+  description = "GitLab project ID for OIDC trust."
+  type        = string
+  default     = "87315921"
+}
+
 variable "budget_limit_usd" {
   type    = number
   default = 100

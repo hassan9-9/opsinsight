@@ -13,8 +13,11 @@ resource "aws_iam_openid_connect_provider" "gitlab" {
 
 locals {
   # MRs and develop build + scan without AWS credentials; only main and v* tags push (ADR-0037).
-  gitlab_oidc_sub_main = "project_path:${var.gitlab_project_path}:ref_type:branch:ref:main"
-  gitlab_oidc_sub_tags = "project_path:${var.gitlab_project_path}:ref_type:tag:ref:v*"
+  # gitlab_oidc_sub_main = "project_path:${var.gitlab_project_path}:ref_type:branch:ref:main"
+  # gitlab_oidc_sub_tags = "project_path:${var.gitlab_project_path}:ref_type:tag:ref:v*"
+
+  gitlab_oidc_sub_main = "project_id:${var.gitlab_project_id}:ref_type:branch:ref:main"
+  gitlab_oidc_sub_tags = "project_id:${var.gitlab_project_id}:ref_type:tag:ref:v*"
 }
 
 data "aws_iam_policy_document" "ci_push_assume" {
