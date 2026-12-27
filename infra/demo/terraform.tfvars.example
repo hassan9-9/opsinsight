@@ -25,7 +25,7 @@ image_tag            = "placeholder"
 api_desired_count    = 0
 worker_desired_count = 0
 
-gitlab_project_path = "hassan.abunaser10/opsinsight"
+gitlab_project_id = "87315921"
 budget_limit_usd    = 100
 budget_email        = "hassan.abunaser10@gmail.com"
 

@@ -70,11 +70,6 @@ variable "worker_desired_count" {
   default     = 1
 }
 
-variable "gitlab_project_path" {
-  description = "GitLab project path for OIDC trust (namespace/project)."
-  type        = string
-  default     = "hassan.abunaser10/opsinsight"
-}
 
 variable "gitlab_project_id" {
   description = "GitLab project ID for OIDC trust."
