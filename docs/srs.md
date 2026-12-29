@@ -1,6 +1,9 @@
 # OpsInsight: Software Requirements Specification (v1)
 
-Status: draft for review. Version 0.1. Owner: Hassan.
+Status: Released. Version 1.0. Owner: Hassan.
+
+Requirements below are the original v1 targets. Where the release does not meet or prove one, the
+requirement stays as written and the difference is listed under [Known gaps](#known-gaps-in-v1).
 
 ## 1. Introduction
 
@@ -31,8 +34,8 @@ Out of scope for v1 (recorded so nobody re-argues them mid-build): live SQL Serv
 
 ### 1.4 References
 
-- EIH repository (`D:\Enterprise Integration Hub`): auth design (ADR-0007 to ADR-0010), ADR style, deployment docs.
-- `architecture.md`, `use-cases.md`, `decisions.md`, `phases-and-prompts.md` in this pack.
+- Enterprise Integration Hub (EIH) repository: auth design (EIH ADR-0007 to ADR-0010), ADR style, deployment docs.
+- [`architecture.md`](architecture.md), [`use-cases.md`](use-cases.md), [`decisions.md`](decisions.md), [`phases-and-prompts.md`](phases-and-prompts.md), [`deployment.md`](deployment.md).
 
 ## 2. Overall description
 
@@ -58,7 +61,7 @@ EIH is upstream data, not a dependency: v1 works with zero EIH involvement. A la
 
 ### 2.3 Assumptions and dependencies
 
-- One organization per deployment in v1. The schema keeps `organizationId` nullable-ready but no UI for multiple orgs.
+- One organization per deployment in v1. The schema has no `organizationId` column; multi-tenancy would need a migration.
 - LLM provider is OpenAI-compatible and configured by environment variables. The application must work with a different provider by changing configuration, not code.
 - CSV inputs follow documented templates; malformed rows are reported, not silently dropped.
 - Deployment target has PostgreSQL 16+ and Redis 7+.
@@ -116,7 +119,7 @@ Priority: M = must (v1), S = should (v1 if time allows), C = could (v1.1+).
 
 - FR-REPORT-1 (M): Admin or Viewer requests a weekly management report for the active dataset and a week (defaults to the latest complete week in the data).
 - FR-REPORT-2 (M): Report generation runs as a BullMQ job: compute KPIs with the same tools, ask the LLM for the narrative from those numbers only, store Markdown.
-- FR-REPORT-3 (M): Report content: headline KPIs (net sales, checks or lines, average ticket), week-over-week change, top and declining products, category mix, low stock items, three to five action items.
+- FR-REPORT-3 (M): Report content: headline KPIs (net sales, checks or lines, average ticket), week-over-week change, top and declining products, category mix, low stock items, three to five action items. In v1 the headline shows quantity sold, and average ticket is net sales divided by quantity, not by checks.
 - FR-REPORT-4 (M): Report status is visible (`QUEUED`, `RUNNING`, `DONE`, `FAILED`) with error reason on failure; user can retry.
 - FR-REPORT-5 (M): Reports are listable and downloadable as Markdown.
 - FR-REPORT-6 (S): PDF export.
@@ -204,30 +207,49 @@ Rule: tools may read only sandbox tables. Enforced in code (tool SQL builders) a
 
 - HTTP REST API under `/api/v1`, JSON, OpenAPI documented.
 - SSE stream for chat answers (`text/event-stream`).
-- CSV templates (UTF-8, comma-separated, header row) documented in `docs/csv-templates.md` (to be written in the ingest phase).
+- CSV templates (UTF-8, comma-separated, header row) documented in [`csv-templates.md`](csv-templates.md).
 - LLM provider: OpenAI-compatible chat completions with tool calling.
 
 ## 7. Acceptance criteria (v1 exit)
 
-1. A new user can log in, pick the demo dataset, ask the five reference questions (top sellers, declining products, revenue by category, low stock, monthly trend) and receive correct answers verified against direct SQL.
-2. A CSV upload with two deliberately broken rows produces an import summary that lists both rows and still imports the rest.
-3. Asking an unsupported question ("predict next month's sales") yields a refusal with suggestions, not numbers.
-4. A weekly report generates as a job, appears with status transitions, and downloads as Markdown.
-5. The Activity page shows every tool call from steps 1 and 4 with arguments and durations.
-6. CI is green: format, lint, typecheck, unit tests, build, image scan.
-7. The application is deployed with HTTPS, health checks pass, and secrets are not in the repository or CI logs.
-8. `docs/` contains SRS, use cases, architecture, ADRs, phases and prompts, progress, deployment.
+| #   | Criterion                                                                                                                                                                                                                | Result     | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | A new user can log in, pick the demo dataset, ask the five reference questions (top sellers, declining products, revenue by category, low stock, monthly trend) and receive correct answers verified against direct SQL. | Partly met | Tool SQL builders are unit tested in [`builders.test.ts`](../apps/api/src/modules/tools/sql/builders.test.ts). [`tools.integration.test.ts`](../apps/api/src/modules/tools/tools.integration.test.ts) only checks for non-empty rows and is not run in CI. Comparison of the five answers against independent SQL: not verified.                                                                                                |
+| 2   | A CSV upload with two deliberately broken rows produces an import summary that lists both rows and still imports the rest.                                                                                               | Met        | Recorded in [`progress.md` P3](progress.md#p3-datasets-and-csv-ingest): a sales file with two bad rows and one good row accepted 1 and rejected 2. Row validation in [`csv-rows.test.ts`](../apps/api/src/modules/ingest/csv-rows.test.ts).                                                                                                                                                                                     |
+| 3   | Asking an unsupported question ("predict next month's sales") yields a refusal with suggestions, not numbers.                                                                                                            | Partly met | On 2026-12-29 the production app answered "Predict next month's sales." with a refusal and no numbers, and suggested sales summaries ([`refusal.png`](screenshots/refusal.png)). Refusal handling is unit tested in [`ai.service.test.ts`](../apps/api/src/modules/ai/ai.service.test.ts). After reload, the "Not answerable from this dataset" label was absent because the stored sentence did not match the badge heuristic. |
+| 4   | A weekly report generates as a job, appears with status transitions, and downloads as Markdown.                                                                                                                          | Partly met | A production report reached `DONE` (confirmed by Hassan, 2026-12-28). Processor and Markdown in [`reports.processor.test.ts`](../apps/api/src/modules/reports/reports.processor.test.ts) and [`markdown.test.ts`](../apps/api/src/modules/reports/markdown.test.ts). Status transitions and download in production: not verified.                                                                                               |
+| 5   | The Activity page shows every tool call from steps 1 and 4 with arguments and durations.                                                                                                                                 | Partly met | Audit writes in [`tools.service.test.ts`](../apps/api/src/modules/tools/tools.service.test.ts) and reads in [`audit-query.test.ts`](../apps/api/src/modules/audit/audit-query.test.ts). Checking every call from steps 1 and 4 on the page: not verified.                                                                                                                                                                       |
+| 6   | CI is green: format, lint, typecheck, unit tests, build, image scan.                                                                                                                                                     | Met        | [`main` pipeline 3253181826](https://gitlab.com/hassan.abunaser10/opsinsight/-/pipelines/3253181826) built and scanned the image; [`v1.0.0` pipeline 3255062683](https://gitlab.com/hassan.abunaser10/opsinsight/-/pipelines/3255062683) re-ran the gates and promoted that image.                                                                                                                                              |
+| 7   | The application is deployed with HTTPS, health checks pass, and secrets are not in the repository or CI logs.                                                                                                            | Partly met | [`deploy-api`](https://gitlab.com/hassan.abunaser10/opsinsight/-/jobs/19354356295) and [`deploy-web`](https://gitlab.com/hassan.abunaser10/opsinsight/-/jobs/19354129237) smoke tests passed over HTTPS. The [gitleaks scan](deployment.md#secret-scan) found no real secret in git history. A full scan of CI logs: not verified.                                                                                              |
+| 8   | `docs/` contains SRS, use cases, architecture, ADRs, phases and prompts, progress, deployment.                                                                                                                           | Met        | [`srs.md`](srs.md), [`use-cases.md`](use-cases.md), [`architecture.md`](architecture.md), [`decisions.md`](decisions.md), [`phases-and-prompts.md`](phases-and-prompts.md), [`progress.md`](progress.md), [`deployment.md`](deployment.md).                                                                                                                                                                                     |
+
+### Known gaps in v1
+
+These requirements are unchanged. Follow-up work is in the [v1.1 backlog](phases-and-prompts.md#v11-backlog).
+
+| Requirement | Gap                                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NFR-SEC-6   | File size, MIME, and extension checks exist. There is no upload row cap. There is no CSV data export, so CSV injection on export does not apply yet. |
+| NFR-MAINT-3 | The listed unit tests exist. Coverage of `tools` and `ingest` is not measured.                                                                       |
+| NFR-PERF-1  | The indexes exist. Query latency on 1,000,000 sales lines is not measured.                                                                           |
+| NFR-PERF-2  | Time to first streamed token is not measured.                                                                                                        |
+| NFR-PERF-3  | Imports use batched `createMany`. Time for 500,000 sales lines is not measured.                                                                      |
+| NFR-PERF-4  | Report job duration is not measured.                                                                                                                 |
+| FR-REPORT-3 | Average ticket is net sales divided by quantity sold. Checks are not counted.                                                                        |
+| NFR-SEC-7   | The daily AI cap applies to chat messages. Report generation is not capped.                                                                          |
+| NFR-OBS-1   | Report jobs use their own `report:<id>` correlation id instead of the id of the request that queued them.                                            |
+| FR-REPORT-6 | PDF export is not implemented.                                                                                                                       |
 
 ## 8. Traceability
 
-| Requirement group | Use cases           | Phase  |
-| ----------------- | ------------------- | ------ |
-| AUTH              | UC-01, UC-02        | P2     |
-| DATA              | UC-03, UC-04, UC-05 | P1, P3 |
-| CHAT              | UC-06, UC-07        | P4, P5 |
-| REPORT            | UC-08, UC-09        | P6     |
-| AUDIT             | UC-10               | P4, P7 |
-| PLAT, SEC, OBS    | all                 | P0, P8 |
+| Requirement group | Use cases           | API phases  | Web phases | Delivery phases |
+| ----------------- | ------------------- | ----------- | ---------- | --------------- |
+| AUTH              | UC-01, UC-02        | P2          | P7a, P7c   | P8a, P8b        |
+| DATA              | UC-03, UC-04, UC-05 | P1, P3      | P7a, P7b   | P8a, P8b        |
+| CHAT              | UC-06, UC-07        | P4, P5      | P7b        | P8a, P8b        |
+| REPORT            | UC-08, UC-09        | P6, P7c     | P7c        | P8a, P8b        |
+| AUDIT             | UC-10               | P4, P5, P7c | P7c        | P8a             |
+| PLAT, SEC, OBS    | all                 | P0, P2, P5  | P7a        | P8a, P8b        |
 
 ## 9. Risks
 
