@@ -1,8 +1,9 @@
 # Copy to terraform.tfvars (gitignored). No secrets belong in this file.
 #
-# Account: 099579547317
-# Domain: opsier.com (registered at Namecheap; DNS hosting moves to Route 53)
-# Neon project: OPSINSIGHT (rapid-surf-95844883) — use pooled + direct URLs in Secrets Manager only
+# Account: <aws-account-id>
+# Domain: opsier.com (registered at Namecheap; DNS hosting on Route 53)
+# Neon project: <neon-project-id> (eu-central-1, database neondb; ADR-0040).
+# Use pooled + direct URLs in Secrets Manager only.
 
 region          = "ap-south-1"
 api_domain_name = "api.opsier.com"
@@ -12,22 +13,27 @@ api_domain_name = "api.opsier.com"
 # Leave empty on the first apply if the zone is not ready; then add ACM CNAMEs manually.
 route53_zone_id = ""
 
-# Production web on Vercel (P8b). web_origin becomes the API CORS_ORIGIN; the browser normally
+# Production web on Vercel. web_origin becomes the API CORS_ORIGIN; the browser normally
 # calls the API same-origin through the Vercel rewrite, so CORS only matters for direct calls.
-web_origin      = "https://app.opsier.com"
-web_domain_name = "app.opsier.com"
-# Use the exact CNAME target Vercel shows for app.opsier.com (Project > Settings > Domains).
+# Set web_cname_target to the exact CNAME target Vercel shows for app.opsier.com
+# (Project > Settings > Domains).
+web_origin       = "https://app.opsier.com"
+web_domain_name  = "app.opsier.com"
 web_cname_target = "cname.vercel-dns.com"
 
 # First apply: keep desired counts at 0 until an image exists in ECR, then deploy scripts
-# register revisions and scale services up (or re-apply with counts 1).
+# register revisions and scale services up. Set both counts to 1 afterwards, otherwise a
+# later apply scales the services back to 0.
 image_tag            = "placeholder"
 api_desired_count    = 0
 worker_desired_count = 0
 
+# GitLab project ID trusted by the OIDC roles. The GitLab project must also issue
+# project_id subjects (ci_id_token_sub_claim_components; ADR-0039).
 gitlab_project_id = "87315921"
-budget_limit_usd    = 100
-budget_email        = "hassan.abunaser10@gmail.com"
+
+budget_limit_usd = 100
+budget_email     = "<budget-email>"
 
 ai_model             = "gpt-4o-mini"
 ai_daily_request_cap = 50

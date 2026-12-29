@@ -45,6 +45,8 @@ Reason: same reasoning as EIH ADR-0002 and its deployment doc; the adapter setup
 
 Status: Accepted (2026-12-09, confirmed for P8a; Neon project in AWS eu-central-1, see ADR-0033)
 
+Refined by ADR-0040 (Neon region and database name as deployed).
+
 Decision: Local development uses Postgres in Docker Compose (as in EIH). The deployed demo environment uses Neon. The application depends only on `DATABASE_URL` (pooled) and `DIRECT_URL` (migrations), so moving to Amazon RDS later is configuration, not code.
 
 Trade-offs considered:
@@ -389,6 +391,8 @@ Reason: SPA route guards improve UX but are not a security boundary. Keeping enf
 
 Status: Accepted (2026-12-09, P8 re-baseline). P8a and P8b record their own ADRs for anything that deviates while implementing.
 
+Refined by ADR-0039 (GitLab OIDC trust by project ID) and ADR-0040 (Neon region as deployed).
+
 Context: Hassan confirmed ECS Fargate for the API and worker, Vercel for Next.js, and Terraform for AWS. Before writing the P8a prompt, the remaining open choices (Redis host, network layout, where secrets live, who applies Terraform, how production web ships) needed to be fixed so the prompt does not invent them.
 
 Decision:
@@ -469,6 +473,8 @@ Reason: A blocking but fixable-only policy keeps the gate meaningful without fai
 
 Status: Accepted (P8b)
 
+Refined by ADR-0039 (the OIDC trust matches the GitLab project ID).
+
 Decision:
 
 - ECR tags stay `IMMUTABLE`. Each image is pushed once as `sha-<first 12 of commit>`. A release tag `vX.Y.Z` is added to the existing digest with `batch-get-image` + `put-image` (no rebuild). Reruns are idempotent: an existing `sha-` tag skips the build; an existing release tag on the same digest succeeds; on another digest the job fails.
@@ -485,3 +491,35 @@ Status: Accepted (P8b)
 Decision: Production web is `https://app.opsier.com` on Vercel. Terraform (`infra/demo/dns.tf`) creates a Route 53 CNAME to `web_cname_target` (default `cname.vercel-dns.com`) when `create_route53` is on. `web_origin` (CORS) is `https://app.opsier.com`. The API stays at `api.opsier.com`.
 
 Reason: Both hostnames live in the one Route 53 zone Terraform already manages, and the web host is a sibling of the API host. Browser traffic stays same-origin through the Next rewrite, and the refresh cookie is first-party on `app.opsier.com`.
+
+## ADR-0039 GitLab OIDC trust by project ID
+
+Status: Accepted (P9, recording a change made on 2026-12-27)
+
+Context: The first `package-push` on `main` ([pipeline 3252776025](https://gitlab.com/hassan.abunaser10/opsinsight/-/pipelines/3252776025)) failed before it started with `id_token_burned_project_path`. GitLab refuses to issue ID tokens when the `sub` claim contains a project path that a different project used before, so that a new project cannot inherit an old project's cloud trust. The AWS trust policies written in P8a matched `project_path:<path>:ref_type:...`.
+
+Decision:
+
+- The GitLab project sets `ci_id_token_sub_claim_components` to `["project_id", "ref_type", "ref"]` through the Projects API (`PUT /projects/:id`). GitLab then issues `project_id:<id>:ref_type:<type>:ref:<ref>`.
+- `infra/demo/oidc.tf` trusts `project_id:<gitlab_project_id>:ref_type:branch:ref:main` and `project_id:<gitlab_project_id>:ref_type:tag:ref:v*`. `gitlab_project_id` replaced `gitlab_project_path` in `bf36eb2` and `57b8593`. The push and deploy role split from ADR-0037 is unchanged.
+
+Reason: This is GitLab's documented fix for a reused project path. A project ID is unique and never reused, so the trust cannot pass to another project that later takes the same path.
+
+Trade-offs:
+
+- The GitLab setting lives outside the repository and is API-only. A rebuilt or new GitLab project uses the default `project_path` subject until the setting is applied again, and AWS then rejects the role assumption. `docs/deployment.md` has the commands to set and check it.
+- A numeric ID is harder to recognize in a trust policy than a path. `gitlab_project_id` is visible in `infra/demo/terraform.tfvars.example`; it is an identifier, not a credential.
+
+## ADR-0040 Neon region and database name as deployed
+
+Status: Accepted (P9, 2026-12-28)
+
+Context: ADR-0033 planned Neon in the same AWS region as ECS. The deployed stack runs ECS in `ap-south-1`, while the Neon project is in `eu-central-1` and uses the default database `neondb` (migrate log of [`deploy-api` 19354356295](https://gitlab.com/hassan.abunaser10/opsinsight/-/jobs/19354356295)).
+
+Measurement: `GET https://api.opsier.com/api/v1/health/ready` on 2026-12-28 at 12:23 UTC reported Postgres `SELECT 1` latency of 118 ms on three consecutive calls and Redis at 1 ms. The first call in that series, after idle, reported 1,431 ms. An earlier call recorded in the P9 prompt showed 120 ms and 2 ms. These are single readiness samples, not a load test.
+
+Decision: Hassan chose on 2026-12-28 to keep Neon in `eu-central-1` with database `neondb` for v1. Moving Neon to `ap-south-1` is in the v1.1 backlog.
+
+Reason: The demo works as deployed, and moving the database means a new Neon project, a data copy or re-seed, and new connection strings in Secrets Manager.
+
+Trade-offs: Every database round trip from ECS pays roughly 120 ms. Requests that run several queries in sequence add that cost each time, and the first request after Neon scales to zero is slower. A production deployment would colocate the database and the API.

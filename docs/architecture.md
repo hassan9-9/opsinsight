@@ -42,7 +42,7 @@ flowchart TB
 
 ## 3. NestJS module map
 
-Status markers: (done) exists on `develop` after P7c. P8a adds only `TRUST_PROXY_HOPS` to `config/` and `main.ts`; everything else in P8 is outside `src/` (`apps/api/Dockerfile`, `infra/`, `scripts/deploy/`, `.gitlab-ci.yml`).
+Status markers: (done) is released in `v1.0.0`. P8a changed only `TRUST_PROXY_HOPS` in `config/` and `main.ts` and TLS for `rediss://` in `redis/`; the rest of P8 is outside `src/` (`apps/api/Dockerfile`, `infra/`, `scripts/deploy/`, `scripts/ci/`, `.gitlab-ci.yml`, `apps/web/vercel.json`).
 
 ```text
 src/
@@ -81,7 +81,7 @@ Dependency rules:
 - `tools` is the only module that builds SQL for the sandbox schema. It never imports `ai`.
 - `ingest` is the only module that writes to sandbox tables.
 - `audit` is written by `tools` and `ai` through an injected `AuditService`; read by `AuditController` (ADMIN only).
-- `redis/` is infrastructure, like `prisma/`: modules receive the client through DI and never create their own (health migrates to it in P5).
+- `redis/` is infrastructure, like `prisma/`: modules receive the client through DI and never create their own.
 - Controllers stay thin: validate (DTO pipe), call service, return. Services hold logic. Prisma access lives in the owning module's repository or service; no cross-module raw Prisma on another module's tables.
 - Exceptions are `AppException` with a stable `code`; the filter maps them to the envelope. New codes in P5: `AI_NOT_CONFIGURED` (503), `AI_DAILY_CAP_EXCEEDED` (429), `AI_PROVIDER_ERROR`, `AI_TIMEOUT` (stream `error` event, not HTTP status, because headers are already sent).
 
@@ -338,7 +338,7 @@ Upload (multipart, size-limited) -> stream-parse CSV -> validate each row with Z
 - Evaluation: the seven reference questions in `use-cases.md` live in `src/eval/reference-questions.ts` with the expected tool per question. `pnpm --filter @opsinsight/api eval:questions` runs them against the demo dataset with a real provider and fails on a wrong tool choice or a refusal that still produced numbers. Not part of vitest or CI. P4 already covers the five tool-backed questions as SQL integration tests.
 - Not configured: without `AI_API_KEY` the API boots in development and the message route returns 503 `AI_NOT_CONFIGURED`; production refuses to boot. Reports (P6) still complete with KPI sections and a fixed note instead of a narrative.
 
-## 7. Deployment view (decided: ADR-0004, ADR-0006, ADR-0007, ADR-0033; built in P8a/P8b)
+## 7. Deployment view (decided: ADR-0004, ADR-0006, ADR-0007, ADR-0033 to ADR-0040; built in P8a/P8b)
 
 ```mermaid
 flowchart LR
@@ -346,7 +346,7 @@ flowchart LR
   subgraph vercel [Vercel]
     web[Nextjs_web]
   end
-  subgraph aws [AWS region var, default eu-central-1; demo ap-south-1]
+  subgraph aws [AWS ap-south-1]
     alb[ALB_HTTPS_ACM]
     subgraph pub [Public subnets, inbound from ALB only]
       api[ECS_api]
@@ -360,7 +360,7 @@ flowchart LR
     sm[Secrets_Manager]
     cw[CloudWatch_Logs]
   end
-  neon[(Neon_Postgres)]
+  neon[("Neon Postgres (eu-central-1)")]
   llm[LLM_provider]
   browser -->|"HTTPS, same-origin /api/*"| web
   web -->|"external rewrite, HTTPS"| alb
@@ -381,6 +381,7 @@ GitLab CI (P8b): install -> quality (+ infra, shellcheck on path changes) -> tes
                  -> deploy on vX.Y.Z tag: deploy-api (manual; migrate -> api + worker -> smoke)
                     -> deploy-web (Vercel CLI prebuilt prod -> web smoke); resource_group production
 AWS from CI: GitLab OIDC only. push role: main + v* tags; deploy role: v* tags (ADR-0037)
+             sub = project_id:<id>:ref_type:<type>:ref:<ref>, set on the GitLab project (ADR-0039)
 Terraform: applied from the developer machine in v1; CI runs fmt/validate/tflint only
 
 Web:     Vercel at https://app.opsier.com (Route 53 CNAME, ADR-0038). Previews per merge request
@@ -389,9 +390,10 @@ Web:     Vercel at https://app.opsier.com (Route 53 CNAME, ADR-0038). Previews p
 API:     ECS Fargate service, 0.5 vCPU / 1 GB, ALB target /api/v1/health, idle timeout 120 s (SSE).
 Worker:  ECS Fargate service, 0.25 vCPU / 0.5 GB, no load balancer, stopTimeout 120 s; desired 0..1.
 Migrate: one-off ECS task from the same image, `prisma migrate deploy`; only task with DIRECT_URL.
-DB:      Neon (prefer same AWS region as Terraform): pooled DATABASE_URL at runtime, direct
-         DIRECT_URL for migrations and the one-time seed from a developer machine. No
-         `pgbouncer=true` (Prisma 7 + adapter-pg). RDS swap stays config-only.
+DB:      Neon in eu-central-1, database neondb, about 120 ms per round trip from ap-south-1
+         (ADR-0040). Pooled DATABASE_URL at runtime, direct DIRECT_URL for migrations and the
+         one-time seed from a developer machine. No `pgbouncer=true` (Prisma 7 + adapter-pg).
+         RDS swap stays config-only.
 Redis:   ElastiCache Valkey, one t4g.micro node, TLS (rediss://), maxmemory-policy noeviction.
 Secrets: one Secrets Manager JSON secret; values put by CLI, never in Terraform state.
 Images:  ECR opsinsight-api, immutable tags sha-<12> and vX.Y.Z on the same digest; task definitions
@@ -404,7 +406,7 @@ DNS:     Domain may be registered elsewhere (e.g. Namecheap); Route 53 hosts DNS
          alias, and the web CNAME.
 ```
 
-Runbooks, Neon setup, the cost table, secret rotation, CI variables, the release and rollback flow, and the GitHub mirror live in `docs/deployment.md`.
+Runbooks, Neon setup, OIDC setup, the cost table, secret rotation, CI variables, the release and rollback flow, troubleshooting, and the GitHub mirror live in [`deployment.md`](deployment.md).
 
 Local development: Docker Compose with Postgres and Redis; `pnpm dev` runs web + API on the host, and `pnpm dev:worker` (or `pnpm dev:all`) runs the BullMQ worker. Same as EIH's "Postgres in Docker, app on host" loop, plus Redis.
 

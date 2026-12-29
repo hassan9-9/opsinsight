@@ -4,21 +4,52 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 ## Phase status
 
-| Phase | Branch                             | Status      | Notes                              |
-| ----- | ---------------------------------- | ----------- | ---------------------------------- |
-| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)    |
-| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)    |
-| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)    |
-| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)    |
-| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)    |
-| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)    |
-| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)    |
-| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)    |
-| P7b   | `feature/web-data-and-ask`         | Done        | Merged to `develop` (`465f075`)    |
-| P7c   | `feature/web-reports-and-activity` | Done        | Merged to `develop` (`ff29cd2`)    |
-| P8a   | `chore/infra-terraform`            | Done        | Merged to `develop` (`7e6c82e`)    |
-| P8b   | `ci/gitlab-pipeline`               | In review   | Awaiting first tag rehearsal       |
-| P9    | `docs/v1-release`                  | Not started | Outline; finalize after P8b merges |
+| Phase | Branch                             | Status    | Notes                                              |
+| ----- | ---------------------------------- | --------- | -------------------------------------------------- |
+| P0    | `feature/project-foundation`       | Done      | Merged to `develop` (`07acdd4`)                    |
+| P1    | `feature/prisma-schema-and-seed`   | Done      | Merged to `develop` (`29769c7`)                    |
+| P2    | `feature/authentication`           | Done      | Merged to `develop` (`842b558`)                    |
+| P3    | `feature/datasets-and-csv-ingest`  | Done      | Merged to `develop` (`7cd5c85`)                    |
+| P4    | `feature/analytical-tools`         | Done      | Merged to `develop` (`6adc654`)                    |
+| P5    | `feature/chat-and-ai`              | Done      | Merged to `develop` (`271a597`)                    |
+| P6    | `feature/reports-and-jobs`         | Done      | Merged to `develop` (`0f10b08`)                    |
+| P7a   | `feature/web-foundation`           | Done      | Merged to `develop` (`aea8b8d`)                    |
+| P7b   | `feature/web-data-and-ask`         | Done      | Merged to `develop` (`465f075`)                    |
+| P7c   | `feature/web-reports-and-activity` | Done      | Merged to `develop` (`ff29cd2`)                    |
+| P8a   | `chore/infra-terraform`            | Done      | Merged to `develop` (`7e6c82e`)                    |
+| P8b   | `ci/gitlab-pipeline`               | Done      | Merged to `main` (`1b91648`), deployed as `v1.0.0` |
+| P9    | `docs/v1-release`                  | In review | Docs for `v1.0.1`; tag not created                 |
+
+## P9: v1 release documentation
+
+### What shipped
+
+- README rewritten for a visitor: live demo, shared VIEWER login, local run steps, tests, environment table, deployment summary, and known limitations. Home screenshot at the top.
+- `CHANGELOG.md`, `docs/demo-script.md`, and `docs/screenshots/` (Home, Ask table, Ask chart, refusal, report, Activity, v1.0.0 pipeline).
+- SRS set to version 1.0 with an acceptance table. Deployment and architecture docs describe the live OIDC subject, Neon `neondb` in `eu-central-1`, and the `v1.0.0` pipeline.
+- ADR-0039 and ADR-0040. Package versions set to `1.0.1`. Example Terraform files use placeholders.
+- On 2026-12-29 a production Ask of "Predict next month's sales." returned a refusal with no numbers. The stored answer did not keep the refusal label.
+
+### Open items
+
+- The seed admin password was not rotated. The repository is public. Rotate it before treating the demo as shared, and update GitLab `SMOKE_PASSWORD` if that job signs in as the seed admin.
+- AWS cost to date: not measured.
+- Rollback to `v1.0.0` has not been rehearsed. Record the result on `develop` after the `v1.0.1` tag.
+- Production `/api/v1/health` still reports version `0.1.0` until `v1.0.1` is deployed.
+- Home still shows "Detail pages arrive in P7c."
+- After reload, a refusal whose text does not match the badge heuristic loses "Not answerable from this dataset".
+
+## Checkpoint 2026-12-28 (after P8b)
+
+- `main` is at `1b91648`, tagged `v1.0.0`. The [tag pipeline](https://gitlab.com/hassan.abunaser10/opsinsight/-/pipelines/3255062683) is green including `deploy-api` and `deploy-web`. The API, readiness, web login, and health through the Vercel rewrite all return 200. The GitHub mirror has `main`, `develop`, and `v1.0.0`.
+- Hassan reports P8b as tested. Checks without public evidence (CSV larger than 5 MB, token streaming, per-IP throttling) are confirmed one by one in P9.
+- Differences between the docs and production, corrected in P9:
+  1. GitLab OIDC trust uses `project_id:87315921`, not the project path (`bf36eb2`, `57b8593`), after `package-push` failed with `id_token_burned_project_path`. Not documented yet.
+  2. Neon runs in `eu-central-1` with database `neondb`; the docs say `opsinsight`, preferably in the same region as ECS (`ap-south-1`). One readiness call showed Postgres at 120 ms.
+  3. The first `v1.0.0` `deploy-api` run failed in the migrate task with Prisma `P1001`; a retry passed. Cause not established.
+  4. README, SRS, and architecture still contain pre-release status text.
+- Rollback has not been rehearsed: `v1.0.0` is the only tag. `v1.0.1` makes it possible.
+- P9 needs from Hassan: Neon region decision, demo access policy, the unconfirmed P8b results, the GitLab subject-claim setting, AWS cost to date, and a signed-in session for screenshots.
 
 ## Checkpoint 2026-12-21 (after P8a)
 
