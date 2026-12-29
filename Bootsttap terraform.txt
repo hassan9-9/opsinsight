@@ -47,7 +47,7 @@ Terraform will perform the following actions:
       + acceleration_status         = (known after apply)
       + acl                         = (known after apply)
       + arn                         = (known after apply)
-      + bucket                      = "opsinsight-tfstate-099579547317-ap-south-1"
+      + bucket                      = "opsinsight-tfstate-<aws-account-id>-ap-south-1"
       + bucket_domain_name          = (known after apply)
       + bucket_namespace            = (known after apply)
       + bucket_prefix               = (known after apply)

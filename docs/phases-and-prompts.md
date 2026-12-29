@@ -9,23 +9,76 @@ How this file is used:
 
 ## Phase table
 
-| Phase | Branch                             | Deliverable                                                                                                                                                                                                                         | Prompt state | Status                     |
-| ----- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | -------------------------- |
-| P0    | `feature/project-foundation`       | Monorepo, NestJS app skeleton, Next.js skeleton, shared package, Docker Compose (Postgres, Redis), lint/format/typecheck/test scripts, health endpoints, docs copied in, CI skeleton                                                | Fixed        | Done (merged to `develop`) |
-| P1    | `feature/prisma-schema-and-seed`   | Prisma schema (app + sandbox), migrations, demo dataset seed generator                                                                                                                                                              | Fixed        | Done (merged to `develop`) |
-| P2    | `feature/authentication`           | Auth module (login, refresh rotation, logout, me), users module (admin), guards, decorators                                                                                                                                         | Fixed        | Done (merged to `develop`) |
-| P3    | `feature/datasets-and-csv-ingest`  | Datasets module, CSV templates, streaming import with validation and summary, active dataset selection                                                                                                                              | Fixed        | Done (merged to `develop`) |
-| P4    | `feature/analytical-tools`         | Tools module: 7 allowlisted tools with Zod schemas, SQL builders, executor, result shaping, audit writer, unit tests, internal debug endpoint                                                                                       | Fixed        | Done (merged to `develop`) |
-| P5    | `feature/chat-and-ai`              | Redis module, AI module (LLM client, prompt, tool loop, budgets, LlmCallAudit), chat module (threads, messages, SSE), shared stream contract, eval script                                                                           | Fixed        | Done (merged to `develop`) |
-| P6    | `feature/reports-and-jobs`         | BullMQ setup, worker mode, reports module, KPI assembly, Markdown rendering, status and retry                                                                                                                                       | Fixed        | Done (merged to `develop`) |
-| P7a   | `feature/web-foundation`           | Next.js app shell, auth flow, API client, TanStack Query, shared components, rewrites                                                                                                                                               | Fixed        | Done (merged to `develop`) |
-| P7b   | `feature/web-data-and-ask`         | Data list/detail/upload, Ask threads with SSE streaming, tool-result tables and charts, computed-by panel                                                                                                                           | Fixed        | Done (merged to `develop`) |
-| P7c   | `feature/web-reports-and-activity` | Audit read API, Reports list/detail/download/retry, Activity (tool calls, model calls, usage), Users admin page, polish                                                                                                             | Fixed        | Done (merged to `develop`) |
-| P8a   | `chore/infra-terraform`            | Production Dockerfile; Terraform (VPC, ECR, ECS Fargate api + worker + migrate task, ALB + ACM, ElastiCache Valkey, IAM incl. GitLab OIDC role, Secrets Manager, logs, budget); Neon; manual first deploy; deploy scripts           | Fixed        | Done (merged to `develop`) |
-| P8b   | `ci/gitlab-pipeline`               | `.gitlab-ci.yml`: infra + shellcheck, image build + Trivy scan (push on `main` and `v*` tags via OIDC), tag-triggered manual deploy (migrate, api, worker, Vercel prod at `app.opsier.com`), Vercel MR previews, GitHub push mirror | Fixed        | Next                       |
-| P9    | `docs/v1-release`                  | README, deployment.md final, CHANGELOG, demo script, screenshots, `develop` → `main`, `v1.0.0` tag and first tagged deploy                                                                                                          | Outline      | Not started                |
+| Phase | Branch                             | Deliverable                                                                                                                                                                                                                         | Prompt state | Status                            |
+| ----- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | --------------------------------- |
+| P0    | `feature/project-foundation`       | Monorepo, NestJS app skeleton, Next.js skeleton, shared package, Docker Compose (Postgres, Redis), lint/format/typecheck/test scripts, health endpoints, docs copied in, CI skeleton                                                | Fixed        | Done (merged to `develop`)        |
+| P1    | `feature/prisma-schema-and-seed`   | Prisma schema (app + sandbox), migrations, demo dataset seed generator                                                                                                                                                              | Fixed        | Done (merged to `develop`)        |
+| P2    | `feature/authentication`           | Auth module (login, refresh rotation, logout, me), users module (admin), guards, decorators                                                                                                                                         | Fixed        | Done (merged to `develop`)        |
+| P3    | `feature/datasets-and-csv-ingest`  | Datasets module, CSV templates, streaming import with validation and summary, active dataset selection                                                                                                                              | Fixed        | Done (merged to `develop`)        |
+| P4    | `feature/analytical-tools`         | Tools module: 7 allowlisted tools with Zod schemas, SQL builders, executor, result shaping, audit writer, unit tests, internal debug endpoint                                                                                       | Fixed        | Done (merged to `develop`)        |
+| P5    | `feature/chat-and-ai`              | Redis module, AI module (LLM client, prompt, tool loop, budgets, LlmCallAudit), chat module (threads, messages, SSE), shared stream contract, eval script                                                                           | Fixed        | Done (merged to `develop`)        |
+| P6    | `feature/reports-and-jobs`         | BullMQ setup, worker mode, reports module, KPI assembly, Markdown rendering, status and retry                                                                                                                                       | Fixed        | Done (merged to `develop`)        |
+| P7a   | `feature/web-foundation`           | Next.js app shell, auth flow, API client, TanStack Query, shared components, rewrites                                                                                                                                               | Fixed        | Done (merged to `develop`)        |
+| P7b   | `feature/web-data-and-ask`         | Data list/detail/upload, Ask threads with SSE streaming, tool-result tables and charts, computed-by panel                                                                                                                           | Fixed        | Done (merged to `develop`)        |
+| P7c   | `feature/web-reports-and-activity` | Audit read API, Reports list/detail/download/retry, Activity (tool calls, model calls, usage), Users admin page, polish                                                                                                             | Fixed        | Done (merged to `develop`)        |
+| P8a   | `chore/infra-terraform`            | Production Dockerfile; Terraform (VPC, ECR, ECS Fargate api + worker + migrate task, ALB + ACM, ElastiCache Valkey, IAM incl. GitLab OIDC role, Secrets Manager, logs, budget); Neon; manual first deploy; deploy scripts           | Fixed        | Done (merged to `develop`)        |
+| P8b   | `ci/gitlab-pipeline`               | `.gitlab-ci.yml`: infra + shellcheck, image build + Trivy scan (push on `main` and `v*` tags via OIDC), tag-triggered manual deploy (migrate, api, worker, Vercel prod at `app.opsier.com`), Vercel MR previews, GitHub push mirror | Fixed        | Done (merged to `main`, `v1.0.0`) |
+| P9    | `docs/v1-release`                  | Docs match production (OIDC, Neon, status), README final, CHANGELOG, SRS acceptance evidence, demo script, screenshots, secret scan, `v1.0.1` release and rollback rehearsal                                                        | Fixed        | In review                         |
 
-v1.1 backlog (not scheduled): `runReadOnlySql` tool with validator and read-only role, PDF export, scheduled reports with email, EIH connector, Prometheus metrics, API integration test suite, dark mode, Redis-backed login throttling, FR-AUTH-6 (self-service password change), un-archive dataset. Infrastructure follow-ups from the P8 re-baseline (ADR-0033): Terraform plan/apply from CI with a separate infra role, Neon branch per merge request for Vercel previews, origin-verify header so only Vercel can reach the ALB, ElastiCache AUTH/RBAC user, Graviton (ARM64) tasks, private subnets + NAT or VPC endpoints for a production environment.
+## v1.1 backlog
+
+Not scheduled. Collected from the [SRS known gaps](srs.md#known-gaps-in-v1) and the open items in [`progress.md`](progress.md).
+
+Quality and evidence:
+
+- Measure line coverage of `tools` and `ingest` against the 80 percent target (NFR-MAINT-3).
+- Measure NFR-PERF-1 to NFR-PERF-4 and record the results.
+- Fix `pnpm --filter @opsinsight/api test:integration`, which finds no tests because `apps/api/vitest.config.mts` excludes `*.integration.test.ts`.
+- Run integration tests in CI against a seeded database, and add an API integration test suite.
+- Verify the five reference answers against independent SQL, and run `eval:questions` in CI.
+- Scan CI job logs for secrets.
+
+Data and ingest:
+
+- Add an upload row cap (NFR-SEC-6).
+- Recover an `ImportRun` left `RUNNING` after a hard kill.
+- Neutralize CSV formulas when a CSV data export is added (NFR-SEC-6).
+- Un-archive a dataset.
+- Protect the seeded demo dataset from CSV imports.
+- EIH connector (FR-DATA-8).
+
+Auth and security:
+
+- FR-AUTH-6: self-service password change.
+- Redis-backed login throttling.
+- Show `createdAt` on users (needs an API field).
+
+AI, chat, and reports:
+
+- `runReadOnlySql` tool with a validator and a read-only database role (FR-CHAT-8).
+- Persist `finishReason` on chat messages so the refusal tag survives a reload.
+- Cap report generation and regeneration, which currently bypass the daily AI cap.
+- Compute average ticket from distinct `checkRef` values (FR-REPORT-3).
+- PDF export (FR-REPORT-6) and scheduled reports with email (FR-REPORT-7).
+- Carry the request correlation id into report jobs (NFR-OBS-1).
+- Prometheus metrics (NFR-OBS-3).
+
+Web:
+
+- Dark mode.
+
+Infrastructure:
+
+- Move Neon to `ap-south-1`, next to ECS (ADR-0040).
+- Terraform plan/apply from CI with a separate infra role.
+- Neon branch per merge request for Vercel previews.
+- Origin-verify header so only Vercel can reach the ALB.
+- ElastiCache AUTH/RBAC user.
+- Graviton (ARM64) tasks.
+- Private subnets with NAT or VPC endpoints for a production environment.
+- Remove the `.trivyignore` `deepmerge-ts` suppression and the `pnpm-workspace.yaml` overrides once upstream ships fixes (review by 2027-03-31).
+- Scope protected CI secrets so `develop` pipelines do not receive them.
+- Automate rotation of the Vercel token.
 
 ---
 
@@ -931,7 +984,7 @@ images, or change AWS yourself; provide the commands. Stop after P8a and report 
 workflow rule.
 ```
 
-## P8b: GitLab pipeline and web hosting (fixed)
+## P8b: GitLab pipeline and web hosting (fixed, done)
 
 Finalized 2026-12-21 against `develop` at `7e6c82e` (P8a merged). Confirmed choices: production web lives at `https://app.opsier.com` (Route 53 CNAME to Vercel, managed in Terraform); API image builds push to ECR on `main` and `v*` tags only (merge requests and `develop` build and Trivy-scan without pushing).
 
@@ -1105,15 +1158,135 @@ provide the commands and checklist. No secrets in YAML, scripts, logs, or docs.
 Stop after P8b and report per the workflow rule.
 ```
 
-## P9: Release (outline; finalize when P8b is merged)
+## P9: v1 release documentation (fixed)
 
-- Pre-release checks: `develop` green; `docs/progress.md` complete; `.env.example` files match the env schema; no secrets in the repository (`gitleaks detect` or equivalent run once locally); `cookies.txt` gone.
-- README final: what it is, stack, architecture diagram, run locally, deploy pointers to `docs/deployment.md`, pipeline badge, link to the live demo with the demo login policy (seed admin password rotated, a VIEWER demo account for visitors).
-- `docs/deployment.md` final with real numbers from the first month (cost, cold-start notes for Neon, task sizes actually used).
-- `CHANGELOG.md` from v0.1.0 to v1.0.0 by phase.
-- Demo script (5 minutes: sign in, demo dataset, three reference questions, a weekly report, Activity), screenshots in `docs/screenshots/`, a short interview walkthrough (why tools-only, why Postgres, why NestJS, why ECS + Terraform + Vercel, how it differs from EIH).
-- SRS section 7 acceptance checklist ticked with evidence links.
-- Release flow owned by Hassan (using the P8b tag pipeline): merge `develop` into `main`, tag `v1.0.0` on `main`, run the manual deploy jobs, confirm smoke checks, create the GitLab release with the CHANGELOG section. Afterwards, scale-down or teardown per `docs/deployment.md` when not demoing.
+Finalized 2026-12-28 against `main` at `1b91648` (tag `v1.0.0`, P8b merged and deployed). `v1.0.0` already exists, is deployed, and is mirrored to GitHub, so P9 does not create or move it. P9 closes the documentation gaps and ships as **`v1.0.1`**, which also gives the project its first rollback target.
+
+Inputs Hassan provides before starting (not code):
+
+- Neon region decision: keep Neon in `eu-central-1` for v1 and document the latency (default), or move it to `ap-south-1` as a separate `chore/` task before P9.
+- Demo access policy: a VIEWER account for visitors, and whether its credentials are published in the README or given on request (default: on request). Confirmation that the seed admin password was rotated after seeding production.
+- Results of the P8b checks that leave no public evidence: session survives a reload, Ask streams token by token, a CSV larger than 5 MB uploads through `https://app.opsier.com`, login throttling is per client IP, a production report reaches `DONE`.
+- How GitLab was configured to issue `project_id:` subjects (see the first fact), AWS cost to date from Cost Explorer, and a signed-in browser session for screenshots.
+
+Facts (observed 2026-12-28; verify, do not re-derive):
+
+- OIDC trust changed after P8b was written. `package-push` on `main` failed with `id_token_burned_project_path` (pipeline 3252776025). Commits `bf36eb2` and `57b8593` replaced `gitlab_project_path` with `gitlab_project_id` (`87315921`), so the trusted subjects are `project_id:<id>:ref_type:...`. No document or ADR mentions this. GitLab's default subject starts with `project_path:`, so a rebuild from the docs alone would fail to assume the roles.
+- Neon runs in `eu-central-1` and the database is `neondb` (migrate log of `deploy-api`). ECS runs in `ap-south-1`. `docs/deployment.md` says database `opsinsight` and prefers the same region. One readiness call reported Postgres at 120 ms and Redis at 2 ms.
+- The first `v1.0.0` `deploy-api` run failed in the migrate task with Prisma `P1001` (cannot reach the Neon host). A retry about ten minutes later passed with no pending migrations. The cause is not established.
+- Pipeline 3255062683 (`v1.0.0`) is green including `deploy-api` and `deploy-web`. API health, readiness, web login, and health through the Vercel rewrite return 200; `/docs` returns 404 in production. The GitHub mirror (`hassan9-9/opsinsight`) has `main`, `develop`, and `v1.0.0`. There is no GitLab release.
+- `v1.0.0` is the only tag, so rollback to an older tag has never been possible or rehearsed.
+- Stale text: README status line (still P8b on a branch) and "from P1/P6", "from P7" stack notes; README env table lacks `TRUST_PROXY_HOPS`; `docs/srs.md` is "draft for review, 0.1" and says the CSV templates doc is "to be written"; `docs/architecture.md` section 3 status note stops at P7c/P8a; `docs/deployment.md` release example uses `v0.8.0` and says "(later) Vercel Hobby".
+- SRS claims the code does not meet or prove: NFR-SEC-6 upload row cap (only the file size limit exists); `organizationId` "nullable-ready" (not in the schema); NFR-MAINT-3 80 percent coverage (never measured); NFR-PERF-1 to 4 (no recorded measurements). Average ticket is net sales divided by quantity, not by checks. No CSV data export exists, so CSV injection on export does not apply yet.
+- All four `package.json` files say `0.1.0`. There is no `CHANGELOG.md` and no `docs/screenshots/`.
+- The API env schema and `apps/api/.env.example` match (`SEED_*` are seed-only). `cookies.txt` is no longer tracked but exists in history (header-only). A pattern search of history found no provider keys, but no dedicated secret scanner has been run.
+- The repository and its job logs are public. They show the AWS account ID, the Neon host and project ID, and a personal email. None is a credential.
+
+```text
+Implement Phase P9 only. Read docs/srs.md, docs/use-cases.md, docs/deployment.md,
+docs/progress.md, docs/architecture.md sections 3 and 7, docs/decisions.md ADR-0004, ADR-0033
+to ADR-0038, and README.md. Inspect infra/demo/{oidc.tf,variables.tf,terraform.tfvars.example},
+.gitlab-ci.yml, scripts/deploy/, and the package.json files as they exist. The repository is the
+source of truth; the facts listed above docs/phases-and-prompts.md P9 must match what you find.
+If a required input above is missing, ask for it before writing the section that needs it.
+
+Goal: every document describes what is really deployed, each v1 acceptance criterion has
+evidence or an honest gap, and a visitor can understand, run, and demo the project from the
+README. The result ships as v1.0.1.
+
+Evidence rule: never write that something was tested, measured, or passed without a link, a
+command output, or Hassan's explicit confirmation. Otherwise write "not verified" or "not
+measured".
+
+Deliverables:
+
+1. Correct the documents that disagree with production:
+   - docs/decisions.md: add ADR-0039, GitLab OIDC trust by project ID (the
+     id_token_burned_project_path failure, the project_id subject, the GitLab setting that
+     produces it, trade-offs). Add ADR-0040, Neon region and database name as deployed, with the
+     measured latency and Hassan's decision. Add a one-line "refined by" note to ADR-0004,
+     ADR-0033, and ADR-0037; do not rewrite accepted ADRs.
+   - docs/deployment.md: OIDC setup including the GitLab subject-claim setting and how to check
+     it; real Neon region and database name; current release examples; Vercel no longer "later";
+     how each setting maps to terraform.tfvars.
+   - docs/deployment.md, new Troubleshooting section: OIDC subject mismatch, migrate task P1001
+     (what was seen, that a retry passed, cause unknown, what to check: Neon status and compute
+     state, DIRECT_URL, task egress), ECR tag conflict, ACM validation waiting.
+   - docs/architecture.md: section 3 status note, and section 7 for the OIDC subject and the
+     Neon region.
+   - Replace the AWS account ID, Neon project ID, and personal email in docs and
+     terraform.tfvars.example with placeholders. State that they remain in git history and
+     public job logs and are not credentials.
+
+2. docs/srs.md becomes version 1.0, status "Released":
+   - Section 7: a checklist table with criterion, result (met / partly met / not verified), and
+     evidence (pipeline link, test file, screenshot, or "confirmed by Hassan, <date>").
+   - Fix the stale statements listed in the facts. Do not weaken a requirement to make it pass:
+     record the upload row cap, coverage, and performance targets as known gaps.
+   - Extend the traceability table with the P7 and P8 phases that implement each group.
+
+3. README.md final: what it is and why, live demo link and the agreed access policy, one
+   screenshot near the top, Mermaid architecture diagram consistent with architecture.md, final
+   stack table without phase notes, run locally, tests, deployment summary linking to
+   docs/deployment.md, documentation index, known limitations. Add TRUST_PROXY_HOPS to the env
+   table. Move detail that duplicates docs/ out of the README. Every command must exist.
+
+4. CHANGELOG.md (Keep a Changelog format): 1.0.1 (this phase) and 1.0.0 (features grouped by
+   area, with the phases that built them). Only v1.0.0 was tagged before this; do not invent
+   earlier versions or dates.
+
+5. docs/demo-script.md: a five-minute walkthrough (sign in, demo dataset, three reference
+   questions including the refusal, a weekly report, Activity as ADMIN), a pre-demo checklist
+   (services scaled up, readiness green, warm-up request, daily AI cap not exhausted), a
+   fallback if the AI provider is down, and a short interview section (tools-only AI, Postgres,
+   NestJS, ECS + Terraform + Vercel, how it differs from EIH). Note that visitors sharing one
+   VIEWER account share its threads and its daily AI cap.
+
+6. docs/screenshots/: Home, Ask with table and chart, a refusal, report detail, Activity, and
+   the green tag pipeline. Demo data only; no tokens, real emails, or browser profile details.
+   Hassan signs in; never ask for or type his password. If capture is not possible, list the
+   exact shots and leave no broken image links.
+
+7. Release hygiene:
+   - Set the version to 1.0.1 in the root, api, web, and shared package.json files. Check what
+     reads APP_VERSION and that tests do not pin 0.1.0.
+   - Provide the command for a full-history secret scan (gitleaks through Docker) and record the
+     result. If it finds a real secret, stop and report: rotation comes first.
+   - Check that every relative link and image in README.md and docs/ resolves.
+   - Format terraform.tfvars.example consistently.
+
+8. docs/progress.md: P9 status, what shipped, open items. Collect every remaining gap in one
+   v1.1 backlog in docs/phases-and-prompts.md, including: upload row cap, coverage
+   measurement, performance measurements, integration tests in CI, ImportRun left RUNNING after
+   a hard kill, CSV formula neutralization when an export is added, and the Neon region move if
+   it was not done.
+
+Release steps to provide for Hassan (do not run them):
+1. Merge docs/v1-release into develop, then develop into main, both through MRs. Wait for the
+   main pipeline to push sha-<12>.
+2. Create the annotated tag v1.0.1 on main and push it. Never move or delete v1.0.0.
+3. Run deploy-api, wait for deploy-web, and check both smoke tests.
+4. Rehearse the rollback: re-run deploy-api and deploy-web from the v1.0.0 pipeline, confirm
+   health, then re-run them from v1.0.1. Confirm which commit Vercel production serves after
+   each step and record the result in docs/deployment.md.
+5. Create the GitLab releases for v1.0.0 and v1.0.1 from CHANGELOG.md. Confirm the GitHub
+   mirror has the new tag.
+6. When not demoing, scale down or tear down per docs/deployment.md.
+The rollback result is only known after the tag, so it is recorded in a small docs follow-up on
+develop; it does not need another release.
+
+Manual verification to provide: follow the README from a clean clone to a running local app;
+open every README link while signed out; run the demo script against https://app.opsier.com;
+compare the SRS evidence links with what they claim; check that GitHub renders the README,
+diagram, and images.
+
+Constraints: follow .cursor/rules. Documentation, version numbers, and example files only: no
+feature work, no API or web behavior changes, no Terraform resource changes. If a gap needs
+code, record it in the backlog. Do not run git mutations, terraform apply, deployments, or
+change AWS, GitLab, Vercel, Neon, or GitHub settings. No secrets or demo passwords in docs unless
+Hassan explicitly chose to publish the VIEWER login. pnpm format:check, lint, typecheck, and test
+must pass. Stop after P9 and report per the workflow rule.
+```
 
 ---
 
@@ -1124,3 +1297,5 @@ Stop after P8b and report per the workflow rule.
 - 2026-11-18: P5, P6, P7a marked done (merged to `develop`). P7b and P7c finalized against the merged web foundation and API contracts: P7b owns the SSE consumer (fetch + ReadableStream), stream-to-parts reducer, tool-result tables and Recharts charts, Data upload flow; P7c owns the audit read API (paginated, filtered, daily usage), Reports UI with polling, Activity tabs, Users admin page, and the polish pass. P8a, P8b, P9 outlines expanded with concrete scope (remote state, OIDC deploy role, resource groups, Vercel wiring, release checklist).
 - 2026-12-09: P7b and P7c marked done (merged to `develop` at `465f075` and `ff29cd2`). P8a finalized as a fixed prompt for the confirmed shape (ECS Fargate api + worker, Vercel web, Terraform; ADR-0033): production Dockerfile with `prisma` as a runtime dependency, `TRUST_PROXY_HOPS`, S3-native Terraform state locking, no NAT (public-subnet tasks locked to the ALB), ElastiCache Valkey with `noeviction`, secret values kept out of Terraform state, separate migrate task definition, GitLab OIDC push/deploy roles, budget alert, and bash deploy scripts reused by P8b. P8b outline now ships Vercel production from the tag via the CLI, keeps Terraform apply manual in v1, and verifies uploads and SSE through Vercel rewrites. P9 outline adds the release flow and a secret scan. Backlog extended with infrastructure follow-ups.
 - 2026-12-21: P8a marked done (merged to `develop` at `7e6c82e`). P8b finalized as a fixed prompt grounded in the merged P8a scripts, OIDC roles, ECR lifecycle policy, and `.gitlab-ci.yml`: web at `https://app.opsier.com` (Route 53 CNAME in Terraform), image push on `main` and `v*` tags only (MRs and `develop` build + Trivy-scan without pushing), idempotent/scan-first `build-and-push.sh`, `register-task-defs.sh` cleanup, `ecr:DescribeImages` on `ci_deploy`, separate `v*`/`sha-` ECR lifecycle rules, Vercel production from tag via CLI, and GitHub push mirror.
+- 2026-12-28: P8b marked done (merged to `main` at `1b91648`, tagged and deployed as `v1.0.0`). P9 finalized as a fixed prompt. Because `v1.0.0` already exists, P9 ships as `v1.0.1` and adds a rollback rehearsal. Scope now includes the drift found in production: OIDC trust by GitLab project ID, Neon in `eu-central-1` with database `neondb`, the migrate `P1001` failure and retry, and SRS claims without evidence. "Real numbers from the first month" became cost to date, since the stack has not run for a month.
+- 2026-12-28: P9 in review. The v1.1 backlog is now a single grouped list that includes the SRS known gaps and the open items from `progress.md`.
