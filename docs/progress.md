@@ -19,9 +19,9 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | P8a   | `chore/infra-terraform`            | Done        | Merged to `develop` (`7e6c82e`)                    |
 | P8b   | `ci/gitlab-pipeline`               | Done        | Merged to `main` (`1b91648`), deployed as `v1.0.0` |
 | P9    | `docs/v1-release`                  | Done        | Merged to `main` (`748c455`), deployed as `v1.0.1` |
-| P10   | `docs/license`                     | In review   | MIT license; ships in `v1.1.0`                     |
-| P11   | `chore/railway-hosting`            | Not started | Prompt fixed; `v1.1.0`                             |
-| P12   | `chore/aws-teardown`               | Not started | Prompt fixed; after `v1.1.0` is live               |
+| P10   | `docs/license`                     | Done        | MIT license on `docs/license`; ships with `v1.1.0` |
+| P11   | `chore/aws-teardown`               | Not started | Prompt fixed; downtime until P12; no live tag      |
+| P12   | `chore/railway-hosting`            | Not started | Prompt fixed; after P11; `v1.1.0`                  |
 
 ## P10: MIT license
 
@@ -36,10 +36,11 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 - GitLab and GitHub license detection as MIT is checked after the merge.
 
-## Checkpoint 2026-12-29 (after P9)
+## Checkpoint 2026-12-30 (after P10)
 
-- `v1.0.1` is tagged and released, its pipeline is green, and production `/api/v1/health` reports `1.0.1`.
-- The AWS credits are used up. Next: MIT license (P10), hosting on Railway (P11), then the AWS teardown (P12). The order matters: `opsier.com` DNS is on Route 53, so removing AWS first would also take down the web app on Vercel.
+- P10 is implemented on `docs/license` (`da9443a`). Merge it before starting P11.
+- The AWS credits are used up. Next: remove AWS (P11), accepting that the demo stays down, then host on Railway (P12) and release `v1.1.0`.
+- `opsier.com` DNS is still on Route 53. P11 moves it to Cloudflare before the hosted zone is deleted, even though the sites may be down.
 - Still open from P9: the seed admin password is recorded as not rotated, and no rollback rehearsal result is recorded.
 
 ## P9: v1 release documentation
