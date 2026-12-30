@@ -2,6 +2,7 @@
   "name": "opsinsight",
   "version": "1.0.1",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@11.15.1",
   "engines": {
     "node": ">=24 <25",

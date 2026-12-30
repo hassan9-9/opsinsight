@@ -2,6 +2,7 @@
   "name": "@opsinsight/api",
   "version": "1.0.1",
   "private": true,
+  "license": "MIT",
   "description": "OpsInsight API (NestJS)",
   "scripts": {
     "build": "nest build",

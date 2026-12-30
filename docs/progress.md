@@ -4,21 +4,43 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 ## Phase status
 
-| Phase | Branch                             | Status    | Notes                                              |
-| ----- | ---------------------------------- | --------- | -------------------------------------------------- |
-| P0    | `feature/project-foundation`       | Done      | Merged to `develop` (`07acdd4`)                    |
-| P1    | `feature/prisma-schema-and-seed`   | Done      | Merged to `develop` (`29769c7`)                    |
-| P2    | `feature/authentication`           | Done      | Merged to `develop` (`842b558`)                    |
-| P3    | `feature/datasets-and-csv-ingest`  | Done      | Merged to `develop` (`7cd5c85`)                    |
-| P4    | `feature/analytical-tools`         | Done      | Merged to `develop` (`6adc654`)                    |
-| P5    | `feature/chat-and-ai`              | Done      | Merged to `develop` (`271a597`)                    |
-| P6    | `feature/reports-and-jobs`         | Done      | Merged to `develop` (`0f10b08`)                    |
-| P7a   | `feature/web-foundation`           | Done      | Merged to `develop` (`aea8b8d`)                    |
-| P7b   | `feature/web-data-and-ask`         | Done      | Merged to `develop` (`465f075`)                    |
-| P7c   | `feature/web-reports-and-activity` | Done      | Merged to `develop` (`ff29cd2`)                    |
-| P8a   | `chore/infra-terraform`            | Done      | Merged to `develop` (`7e6c82e`)                    |
-| P8b   | `ci/gitlab-pipeline`               | Done      | Merged to `main` (`1b91648`), deployed as `v1.0.0` |
-| P9    | `docs/v1-release`                  | In review | Docs for `v1.0.1`; tag not created                 |
+| Phase | Branch                             | Status      | Notes                                              |
+| ----- | ---------------------------------- | ----------- | -------------------------------------------------- |
+| P0    | `feature/project-foundation`       | Done        | Merged to `develop` (`07acdd4`)                    |
+| P1    | `feature/prisma-schema-and-seed`   | Done        | Merged to `develop` (`29769c7`)                    |
+| P2    | `feature/authentication`           | Done        | Merged to `develop` (`842b558`)                    |
+| P3    | `feature/datasets-and-csv-ingest`  | Done        | Merged to `develop` (`7cd5c85`)                    |
+| P4    | `feature/analytical-tools`         | Done        | Merged to `develop` (`6adc654`)                    |
+| P5    | `feature/chat-and-ai`              | Done        | Merged to `develop` (`271a597`)                    |
+| P6    | `feature/reports-and-jobs`         | Done        | Merged to `develop` (`0f10b08`)                    |
+| P7a   | `feature/web-foundation`           | Done        | Merged to `develop` (`aea8b8d`)                    |
+| P7b   | `feature/web-data-and-ask`         | Done        | Merged to `develop` (`465f075`)                    |
+| P7c   | `feature/web-reports-and-activity` | Done        | Merged to `develop` (`ff29cd2`)                    |
+| P8a   | `chore/infra-terraform`            | Done        | Merged to `develop` (`7e6c82e`)                    |
+| P8b   | `ci/gitlab-pipeline`               | Done        | Merged to `main` (`1b91648`), deployed as `v1.0.0` |
+| P9    | `docs/v1-release`                  | Done        | Merged to `main` (`748c455`), deployed as `v1.0.1` |
+| P10   | `docs/license`                     | In review   | MIT license; ships in `v1.1.0`                     |
+| P11   | `chore/railway-hosting`            | Not started | Prompt fixed; `v1.1.0`                             |
+| P12   | `chore/aws-teardown`               | Not started | Prompt fixed; after `v1.1.0` is live               |
+
+## P10: MIT license
+
+### What shipped
+
+- `LICENSE` with the MIT text and `Copyright (c) 2026 Hassan Abu Naser`.
+- README License section links to `LICENSE`.
+- `"license": "MIT"` in the root, API, web, and shared `package.json` files. `"private": true` is unchanged.
+- ADR-0041. `CHANGELOG.md` has an Unreleased section. `v1.0.0` and `v1.0.1` were published without a license file.
+
+### Open items
+
+- GitLab and GitHub license detection as MIT is checked after the merge.
+
+## Checkpoint 2026-12-29 (after P9)
+
+- `v1.0.1` is tagged and released, its pipeline is green, and production `/api/v1/health` reports `1.0.1`.
+- The AWS credits are used up. Next: MIT license (P10), hosting on Railway (P11), then the AWS teardown (P12). The order matters: `opsier.com` DNS is on Route 53, so removing AWS first would also take down the web app on Vercel.
+- Still open from P9: the seed admin password is recorded as not rotated, and no rollback rehearsal result is recorded.
 
 ## P9: v1 release documentation
 

@@ -2,6 +2,7 @@
   "name": "@opsinsight/web",
   "version": "1.0.1",
   "private": true,
+  "license": "MIT",
   "description": "OpsInsight web app (Next.js)",
   "scripts": {
     "dev": "next dev",

@@ -2,6 +2,7 @@
   "name": "@opsinsight/shared",
   "version": "1.0.1",
   "private": true,
+  "license": "MIT",
   "description": "Types and Zod schemas shared by the OpsInsight API and web app",
   "type": "module",
   "main": "./dist/index.js",
