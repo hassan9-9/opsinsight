@@ -24,9 +24,9 @@ How this file is used:
 | P8a   | `chore/infra-terraform`            | Production Dockerfile; Terraform (VPC, ECR, ECS Fargate api + worker + migrate task, ALB + ACM, ElastiCache Valkey, IAM incl. GitLab OIDC role, Secrets Manager, logs, budget); Neon; manual first deploy; deploy scripts           | Fixed        | Done (merged to `develop`)        |
 | P8b   | `ci/gitlab-pipeline`               | `.gitlab-ci.yml`: infra + shellcheck, image build + Trivy scan (push on `main` and `v*` tags via OIDC), tag-triggered manual deploy (migrate, api, worker, Vercel prod at `app.opsier.com`), Vercel MR previews, GitHub push mirror | Fixed        | Done (merged to `main`, `v1.0.0`) |
 | P9    | `docs/v1-release`                  | Docs match production (OIDC, Neon, status), README final, CHANGELOG, SRS acceptance evidence, demo script, screenshots, secret scan, `v1.0.1` release and rollback rehearsal                                                        | Fixed        | Done (merged to `main`, `v1.0.1`) |
-| P10   | `docs/license`                     | MIT license: `LICENSE`, README section, `license` fields, ADR                                                                                                                                                                       | Fixed        | Next                              |
-| P11   | `chore/railway-hosting`            | Move the API, worker, and Valkey from AWS to Railway, image in the GitLab registry, DNS from Route 53 to Cloudflare, AWS jobs kept behind `DEPLOY_TARGET`, release `v1.1.0`                                                         | Fixed        | Not started                       |
-| P12   | `chore/aws-teardown`               | Archive the `v1.0.x` images, `docs/aws-restore.md`, teardown checklist, remove everything from AWS, release `v1.1.1`                                                                                                                | Fixed        | Not started                       |
+| P10   | `docs/license`                     | MIT license: `LICENSE`, README section, `license` fields, ADR                                                                                                                                                                       | Fixed        | Done (on `docs/license`)          |
+| P11   | `chore/aws-teardown`               | Archive the `v1.0.x` images, move DNS off Route 53, `docs/aws-restore.md`, remove everything from AWS. Planned downtime until P12. No live release.                                                                                 | Fixed        | Next                              |
+| P12   | `chore/railway-hosting`            | Host the API, worker, and Valkey on Railway, image in the GitLab registry, point `opsier.com` at the new host, release `v1.1.0`                                                                                                     | Fixed        | Not started                       |
 
 ## v1.1 backlog
 
@@ -1316,9 +1316,105 @@ Constraints: follow .cursor/rules. No other changes. No git mutations. pnpm form
 typecheck, and test must pass. Stop after P10 and report per the workflow rule.
 ```
 
-## P11: Move hosting from AWS to Railway (fixed)
+## P11: Remove AWS and document the way back (fixed)
 
-Written 2026-12-29 against `main` at `748c455` (`v1.0.1`). AWS credits are used up and the stack costs about $80 a month. The web app stays on Vercel and Postgres stays on Neon, both on free plans. Only the API, the worker, Redis, the image registry, and DNS leave AWS. Prices below were read on 2026-12-29.
+Written 2026-12-30. Replaces the 2026-12-29 order, which hosted on Railway before the teardown. Hassan accepted planned downtime: `app.opsier.com` and `api.opsier.com` may stay down until P12. Start after P10 is merged. Neon, Vercel, and the domain registration stay. Do not create a Railway account in this phase.
+
+Answers this phase relies on:
+
+- **Existing tags stay usable.** `v1.0.0` and `v1.0.1` are git tags, so nothing in AWS can delete them. Their built images exist only in ECR and are lost with it unless they are copied first.
+- **They can run on AWS again.** Their pipelines know only AWS. With the stack restored, a new pipeline on the tag rebuilds or reuses the image and deploys it. A rebuilt image has a different digest, and the Trivy gate may fail on vulnerabilities published since then. Restore also needs live DNS off AWS, so P12 or a temporary DNS host must point `api` and `app` at the restored stack.
+- **They may also run on Railway later,** because the image has no AWS dependency and is configured by environment variables. The database schema must still suit them. This is not tested.
+
+Facts (verify, do not re-derive):
+
+- `docs/deployment.md` is enough to build the stack from nothing, but not to tear it down or restore it quickly. Gaps: no DNS host after Route 53 is gone, no warning that `terraform destroy` also deletes the `app.opsier.com` record, nothing on the non-empty ECR repository, no complete list of what survives, and no short restore path.
+- `opsier.com` is registered at Namecheap. Its name servers are Route 53. Deleting that hosted zone while Namecheap still delegates to it takes the domain off the internet until the name servers change. Move DNS first, even though downtime is accepted.
+- Terraform's `aws_route53_record.web_cname` is the live `app.opsier.com` record. Destroying `infra/demo` removes it. Recreate every record in the new DNS host before that destroy, including any record that is not about OpsInsight. The MX lookup on 2026-12-29 returned no mail records; still export the zone, do not assume it is empty.
+- `aws_ecr_repository.api` has no `force_delete`, so `terraform destroy` fails while it contains images. The setting works only after it has been applied, before the destroy.
+- The state bucket has `prevent_destroy` and versioning, so it needs separate steps and must go last. The bootstrap state is a local file.
+- The Route 53 zone was created by hand and is not in Terraform. Task definition revisions registered by the deploy scripts are not in Terraform either.
+- With `route53_zone_id = ""`, Terraform waits for ACM validation before it prints the records that validation needs. Create the certificate first with a targeted apply, or read the record from ACM.
+- `infra/demo/terraform.tfvars`, `backend.hcl`, `secrets.demo.json`, and the bootstrap state exist only on Hassan's `D:` drive, which has logged repeated disconnects and lost writes.
+- `package-push` and `deploy-api` need AWS. After the teardown, a push to `main` or a new tag will fail those jobs unless CI skips them. Leave the `v1.0.x` tag pipelines unchanged: they are the AWS restore path.
+- No inventory of the AWS account was possible on 2026-12-29 (no CLI credentials). Whether other projects, such as EIH, share the account is unknown.
+- Copying with `docker pull` and `docker push` can change the digest. Prefer `skopeo copy --all --preserve-digests` when `skopeo` is available, and compare digests either way.
+
+```text
+Implement Phase P11 only. Read docs/deployment.md, infra/, scripts/, .gitlab-ci.yml, README.md,
+docs/architecture.md section 7, and docs/decisions.md ADR-0033 to ADR-0041. The repository is the
+source of truth; the facts above docs/phases-and-prompts.md P11 must match what you find.
+Check current Cloudflare and GitLab documentation before relying on their behavior.
+
+Goal: AWS holds nothing that costs money, opsier.com DNS no longer depends on Route 53, and
+docs/aws-restore.md is the shortest tested-as-far-as-possible path to bring OpsInsight back on
+AWS. The public demo may stay down until P12.
+
+Part A: before the teardown
+
+1. Archive: a script that copies v1.0.0 and v1.0.1 from ECR to the GitLab registry without
+   rebuilding, and compares digests. Hassan runs it. Stop if a digest differs. Do not print
+   registry passwords.
+2. Backup checklist: terraform.tfvars, backend.hcl, secrets.demo.json, the bootstrap state, and
+   a full export of the Route 53 records go to a password manager or encrypted storage that is
+   not the D: drive. Never to git. Never print their contents.
+3. Terraform: force_delete on the ECR repository, with a comment explaining the apply-then-destroy
+   order. Keep all other infra code so that it can be applied again.
+4. DNS, as a runbook for Hassan (he creates the Cloudflare account and changes Namecheap):
+   - Recreate every exported record in Cloudflare as DNS only (no proxy). Keep the Vercel CNAME
+     for app.opsier.com. Keep the ACM validation CNAME. The api record may keep pointing at the
+     ALB until the ALB is destroyed.
+   - Change the name servers at Namecheap, then confirm NS for opsier.com are the Cloudflare
+     servers. The sites may already fail after this if AWS is already gone; that is accepted.
+   - Only after that confirmation, delete the Route 53 hosted zone.
+5. GitLab CI on this branch: after AWS is gone, package-push and deploy-api must not fail a push
+   to main or a new tag. Keep the current AWS jobs behind DEPLOY_TARGET=aws. Default for new
+   pipelines is off, so a main merge during the downtime does not call AWS. Do not change the
+   v1.0.0 or v1.0.1 tags. P12 will set the default to railway and push images to the GitLab
+   registry.
+6. docs/aws-restore.md:
+   - What is needed: account, credentials, backups, and a DNS login.
+   - Same account and new account as separate paths, with a table of what changes. In the same
+     account only SUBNET_ID and SECURITY_GROUP_ID should change; verify this.
+   - Steps: bootstrap; certificate and its validation record in Cloudflare; full apply; put the
+     secret values; update GitLab variables from print-ci-variables.sh; copy the archived image
+     to ECR; set DEPLOY_TARGET=aws; deploy the tag; smoke test on the ALB; then point api and
+     app at the restored stack. Route 53 is not needed.
+   - Running v1.0.0 or v1.0.1 again, including the Trivy case and SKIP_TRIVY.
+   - Returning to AWS after P12, monthly cost while running, and this teardown again.
+   - Mark every step that has not been tested. Do not state a restore time that was not measured.
+
+Part B: teardown runbook (Hassan runs every command)
+
+7. Read-only inventory of every region first: compute, load balancers, databases, caches, disks,
+   snapshots, addresses, registries, buckets, secrets, logs, certificates, hosted zones, IAM.
+   Mark each item as OpsInsight or other. Hassan approves the list before anything is deleted.
+   Never delete an item that belongs to another project.
+8. Order: confirm live DNS no longer uses Route 53; apply force_delete; terraform plan -destroy
+   and review it; terraform destroy in infra/demo; leftover task definitions, log groups, and
+   access keys; the Route 53 zone; the state bucket last.
+9. Proof: repeat the inventory, and check the bill after 24 to 48 hours and at the end of the
+   month, because charges arrive late. Explain closing the account as a separate choice, with
+   its effect on a later restore. Both public sites are expected to be down.
+
+Part C: afterwards
+
+10. ADR-0042 (AWS retired as the live host, planned downtime until P12, restore kept possible).
+    ADR-0043 (DNS on Cloudflare, chosen so deleting Route 53 does not drop the domain). Update
+    README: the live demo is offline until the next host. Update deployment.md, architecture
+    section 7, CHANGELOG Unreleased, and progress.md. Do not bump package versions and do not
+    create a tag: this phase has no live deploy. Keep the GitLab AWS variables that are not
+    secret, because the v1.0.x pipelines use them.
+
+Constraints: follow .cursor/rules. Never run terraform apply or destroy, or any AWS command that
+changes something. No git mutations. No secrets in the repository. pnpm format:check, lint,
+typecheck, and test must pass, and the infra and shellcheck jobs must be green. Stop after Part A
+and wait for Hassan's confirmation before Part B, and again before Part C.
+```
+
+## P12: Host on Railway (fixed)
+
+Written 2026-12-30 against the P11 teardown-first order. Start only after P11 is done: AWS is gone, `opsier.com` DNS is on Cloudflare, and the `v1.0.x` images are in the GitLab registry. The web app stays on Vercel and Postgres stays on Neon, both on free plans. Prices below were read on 2026-12-29.
 
 | Option                             | Approx. monthly cost        | Verdict                                                                                               |
 | ---------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -1330,7 +1426,7 @@ Written 2026-12-29 against `main` at `748c455` (`v1.0.1`). AWS credits are used 
 
 Railway bills memory at $10 per GB and CPU at $20 per vCPU per month. The estimate assumes the three services together use about 0.4 to 0.6 GB. **That is not measured**; deliverable 1 measures it before anything depends on it.
 
-Inputs Hassan provides before starting (not code): a Railway account on the Hobby plan with a usage alert and hard limit (the minimum hard limit is $10), a free Cloudflare account, access to Namecheap, a full export of the Route 53 records for `opsier.com`, and the current production secrets.
+Inputs Hassan provides before starting (not code): a Railway account on the Hobby plan with a usage alert and hard limit (the minimum hard limit is $10), the Cloudflare account from P11, and the current production secrets.
 
 Facts (verify, do not re-derive):
 
@@ -1342,18 +1438,19 @@ Facts (verify, do not re-derive):
 - Railway documents `X-Real-IP` but not how it treats `X-Forwarded-For`. The right `TRUST_PROXY_HOPS` behind Vercel is unknown until tested.
 - Railway requests may stream for up to 15 minutes, and uploads must finish within 5 minutes.
 - The Railway CLI may not be able to change an image tag. Community reports use the GraphQL API: `serviceInstanceUpdate`, then `serviceInstanceDeployV2`. `serviceInstanceRedeploy` reuses the old image.
-- `opsier.com` DNS is hosted on Route 53. Deleting that zone before moving DNS takes down both `app` and `api`, although Vercel is not on AWS.
-- `package-push` runs on every push to `main` and needs AWS. It fails once AWS is gone.
+- After P11, `opsier.com` DNS is on Cloudflare and AWS is gone. `package-push` must push to the GitLab registry, not ECR. `DEPLOY_TARGET` already exists: P11 defaulted it to off; this phase sets the default to `railway`. AWS jobs stay available for a later restore.
 
 ```text
-Implement Phase P11 only. Read docs/deployment.md, docs/architecture.md sections 2 and 7,
-docs/decisions.md ADR-0033 to ADR-0040, .gitlab-ci.yml, scripts/, infra/demo/ecs.tf,
-apps/api/Dockerfile, apps/api/src/redis/, and apps/api/src/config/env.schema.ts. The repository is
-the source of truth; the facts above docs/phases-and-prompts.md P11 must match what you find.
-Check current Railway, Cloudflare, and GitLab documentation before relying on their behavior.
+Implement Phase P12 only. Read docs/deployment.md, docs/aws-restore.md, docs/architecture.md
+sections 2 and 7, docs/decisions.md ADR-0033 to ADR-0043, .gitlab-ci.yml, scripts/,
+infra/demo/ecs.tf, apps/api/Dockerfile, apps/api/src/redis/, and apps/api/src/config/env.schema.ts.
+The repository is the source of truth; the facts above docs/phases-and-prompts.md P12 must match
+what you find. Check current Railway, Cloudflare, and GitLab documentation before relying on
+their behavior.
 
 Goal: https://app.opsier.com and https://api.opsier.com run without AWS for about $5 to $7 a
-month, deployed from a vX.Y.Z tag, while AWS stays available as an optional deploy target.
+month, deployed from a vX.Y.Z tag. AWS remains an optional restore target, documented in
+docs/aws-restore.md.
 
 Deliverables:
 
@@ -1382,8 +1479,8 @@ Deliverables:
    - Build once, scan with Trivy, and push to the GitLab Container Registry with the built-in job
      token: sha-<12> on main, and vX.Y.Z on the same digest for tags. Refuse to move an existing
      version tag.
-   - DEPLOY_TARGET variable: railway (default) or aws. The current AWS jobs and scripts stay and
-     run only for aws. No AWS job may run or fail on the default path.
+   - DEPLOY_TARGET default becomes railway. The AWS jobs and scripts stay and run only for aws.
+     No AWS job may run or fail on the default path.
    - deploy-api for Railway (tags, manual, resource_group production): set the exact version on
      api and worker, wait for both deployments to finish, fail on a failed deployment, then run
      smoke.sh. Check /api/v1/health reports the released version.
@@ -1391,103 +1488,28 @@ Deliverables:
    - The Railway token is a project token for this environment, masked and protected.
    - Rollback is still "re-run the older tag's deploy jobs" for v1.1.0 and later.
 
-5. DNS move with no downtime, as a runbook for Hassan:
-   - Recreate every Route 53 record in Cloudflare as DNS only (no proxy), including any not
-     related to OpsInsight. Keep the ACM validation CNAME for api.opsier.com.
-   - Change the name servers at Namecheap while api still points to AWS, and confirm both sites
-     work. Move api to Railway (CNAME and TXT) only after that, so each step can be undone.
-   - Keep the Route 53 zone and AWS running until P12.
+5. DNS, as a runbook for Hassan. DNS is already on Cloudflare after P11:
+   - Add api.opsier.com as a Railway custom domain (CNAME and TXT). Keep app.opsier.com on
+     Vercel.
+   - Confirm both names resolve to the new targets. The sites stay down until this step.
 
 6. Security: rotate the seed admin password and JWT_SECRET during the move, and use a separate
    VIEWER account for the smoke test. Do not put any value in docs or logs.
 
-7. Docs: ADR-0042 (Railway, with the options table and trade-offs), ADR-0043 (DNS on
-   Cloudflare). Update architecture section 7, README (deployment and limitations), the
-   demo script, CHANGELOG 1.1.0, and progress.md. Set the package versions to 1.1.0. Keep the AWS
-   instructions, clearly marked as the optional target.
+7. Docs: ADR-0044 (Railway, with the options table and trade-offs). Update architecture
+   section 7, README (live demo back, deployment and limitations), the demo script, CHANGELOG
+   1.1.0, progress.md, and docs/aws-restore.md so a later AWS restore points DNS from Railway
+   back to the ALB. Set the package versions to 1.1.0. Keep the AWS instructions, clearly
+   marked as the optional target.
 
 Manual verification to provide: the production checklist in docs/deployment.md on the new host
 (session after reload, token streaming, CSV over 5 MB, per-client login throttling, a report
-reaching DONE); readiness latency before and after; a report stays QUEUED while the worker is
-stopped and completes after; the Railway usage page after 24 hours; no request reaching the AWS
-load balancer after the DNS change.
+reaching DONE); readiness latency after the move; a report stays QUEUED while the worker is
+stopped and completes after; the Railway usage page after 24 hours.
 
 Constraints: follow .cursor/rules. No product features. Do not create accounts, change DNS, deploy,
 run git mutations, or touch AWS; provide the steps. No secrets in the repository. pnpm
-format:check, lint, typecheck, and test must pass. Stop after P11 and report per the workflow rule.
-```
-
-## P12: Remove AWS and document the way back (fixed)
-
-Written 2026-12-29. Start only after `v1.1.0` has served `app.opsier.com` and `api.opsier.com` from Railway and Hassan confirms the P11 checklist.
-
-Answers this phase relies on:
-
-- **Existing tags stay usable.** `v1.0.0` and `v1.0.1` are git tags, so nothing in AWS can delete them. Their built images exist only in ECR and are lost with it unless they are copied first.
-- **They can run on AWS again.** Their pipelines know only AWS. With the stack restored, a new pipeline on the tag rebuilds or reuses the image and deploys it. A rebuilt image has a different digest, and the Trivy gate may fail on vulnerabilities published since then.
-- **They may also run on Railway,** because the image has no AWS dependency and is configured by environment variables. The database schema must still suit them. This is not tested.
-
-Facts (verify, do not re-derive):
-
-- `docs/deployment.md` is enough to build the stack from nothing, but not to tear it down or restore it quickly. Gaps: no order for DNS, no warning that `terraform destroy` also deletes the `app.opsier.com` record, nothing on the non-empty ECR repository, no complete list of what survives, and no short restore path.
-- `aws_ecr_repository.api` has no `force_delete`, so `terraform destroy` fails while it contains images. The setting works only after it has been applied, before the destroy.
-- The state bucket has `prevent_destroy` and versioning, so it needs separate steps and must go last. The bootstrap state is a local file.
-- The Route 53 zone was created by hand and is not in Terraform. Task definition revisions registered by the deploy scripts are not in Terraform either.
-- With `route53_zone_id = ""`, Terraform waits for ACM validation before it prints the records that validation needs. Create the certificate first with a targeted apply, or read the record from ACM.
-- `infra/demo/terraform.tfvars`, `backend.hcl`, `secrets.demo.json`, and the bootstrap state exist only on Hassan's `D:` drive, which has logged repeated disconnects and lost writes.
-- No inventory of the AWS account was possible on 2026-12-29 (no CLI credentials). Whether other projects, such as EIH, share the account is unknown.
-
-```text
-Implement Phase P12 only. Read docs/deployment.md, infra/, scripts/, .gitlab-ci.yml, and
-docs/decisions.md ADR-0033 to ADR-0043. The repository is the source of truth; the facts above
-docs/phases-and-prompts.md P12 must match what you find.
-
-Goal: AWS holds nothing that costs money, and docs/aws-restore.md is the shortest tested-as-far-as-
-possible path to bring OpsInsight back on AWS.
-
-Part A: before the teardown
-
-1. Archive: a script that copies v1.0.0 and v1.0.1 from ECR to the GitLab registry without
-   rebuilding, and compares digests. Hassan runs it. Stop if a digest differs.
-2. Backup checklist: terraform.tfvars, backend.hcl, secrets.demo.json, and the bootstrap state go
-   to a password manager or encrypted storage that is not the D: drive. Never to git.
-3. Terraform: force_delete on the ECR repository, with a comment explaining the apply-then-destroy
-   order. Keep all other infra code so that it can be applied again.
-4. docs/aws-restore.md:
-   - What is needed: account, credentials, backups, and a DNS login.
-   - Same account and new account as separate paths, with a table of what changes. In the same
-     account only SUBNET_ID and SECURITY_GROUP_ID should change; verify this.
-   - Steps: bootstrap; certificate and its validation record in Cloudflare; full apply; put the
-     secret values; update GitLab variables from print-ci-variables.sh; copy the archived image to
-     ECR; set DEPLOY_TARGET=aws; deploy the tag; smoke test on the ALB; then move the api record.
-     Route 53 is not needed.
-   - Running v1.0.0 or v1.0.1 again, including the Trivy case and SKIP_TRIVY.
-   - Moving back to Railway, monthly cost while running, and the teardown again.
-   - Mark every step that has not been tested. Do not state a restore time that was not measured.
-
-Part B: teardown runbook (Hassan runs every command)
-
-5. Read-only inventory of every region first: compute, load balancers, databases, caches, disks,
-   snapshots, addresses, registries, buckets, secrets, logs, certificates, hosted zones, IAM.
-   Mark each item as OpsInsight or other. Hassan approves the list before anything is deleted.
-   Never delete an item that belongs to another project.
-6. Order: confirm live DNS no longer uses AWS; apply force_delete; terraform plan -destroy and
-   review it; terraform destroy in infra/demo; leftover task definitions, log groups, and access
-   keys; the Route 53 zone after its records are confirmed in Cloudflare; the state bucket last.
-7. Proof: repeat the inventory, check both sites, and check the bill after 24 to 48 hours and at
-   the end of the month, because charges arrive late. Explain closing the account as a separate
-   choice, with its effect on a later restore.
-
-Part C: afterwards
-
-8. ADR-0044 (AWS retired as the live host, kept as an optional target). Update README, deployment.md,
-   architecture section 7, CHANGELOG 1.1.1, and progress.md. Set the package versions to 1.1.1.
-   Keep the GitLab AWS variables that are not secret, because the v1.0.x pipelines use them.
-
-Constraints: follow .cursor/rules. Never run terraform apply or destroy, or any AWS command that
-changes something. No git mutations. No secrets in the repository. pnpm format:check, lint,
-typecheck, and test must pass, and the infra and shellcheck jobs must be green. Stop after Part A
-and wait for Hassan's confirmation before Part B, and again before Part C.
+format:check, lint, typecheck, and test must pass. Stop after P12 and report per the workflow rule.
 ```
 
 ---
@@ -1502,3 +1524,4 @@ and wait for Hassan's confirmation before Part B, and again before Part C.
 - 2026-12-28: P8b marked done (merged to `main` at `1b91648`, tagged and deployed as `v1.0.0`). P9 finalized as a fixed prompt. Because `v1.0.0` already exists, P9 ships as `v1.0.1` and adds a rollback rehearsal. Scope now includes the drift found in production: OIDC trust by GitLab project ID, Neon in `eu-central-1` with database `neondb`, the migrate `P1001` failure and retry, and SRS claims without evidence. "Real numbers from the first month" became cost to date, since the stack has not run for a month.
 - 2026-12-28: P9 in review. The v1.1 backlog is now a single grouped list that includes the SRS known gaps and the open items from `progress.md`.
 - 2026-12-29: P9 marked done (`v1.0.1` tagged, released, and live). P10 (MIT license), P11 (hosting from AWS to Railway, DNS to Cloudflare, `v1.1.0`), and P12 (AWS teardown and restore runbook, `v1.1.1`) added as fixed prompts, because the AWS credits are used up.
+- 2026-12-30: P10 implemented on `docs/license`. Hassan accepted planned downtime, so P11 is now the AWS teardown (DNS off Route 53 first, no live tag) and P12 is Railway hosting (`v1.1.0`). The old P11 and P12 prompts assumed the site stayed up during the move.
