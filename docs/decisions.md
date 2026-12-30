@@ -542,3 +542,27 @@ Alternatives considered:
 - All rights reserved, or publishing with no license file, keeps every reuse right with the copyright holder. `v1.0.0` and `v1.0.1` were published in that state. From this change onward, the repository states the MIT terms.
 
 Trade-offs: MIT does not require modified versions to stay open, and it does not include Apache-2.0's patent grant. Those limits are accepted for this repository.
+
+## ADR-0042 AWS retired as the live host
+
+Status: Accepted (P11, 2026-12-30)
+
+Context: The AWS credits were used up. `app.opsier.com` and `api.opsier.com` had been served from Vercel and ECS in `ap-south-1`. Keeping the stack running was no longer affordable. Hassan accepted planned downtime until the next host in P12.
+
+Decision: Retire AWS as the live host. Archive the `v1.0.0` and `v1.0.1` images to the GitLab container registry, then destroy the demo stack, the Route 53 zone, and the Terraform state bucket. Keep Neon, Vercel, the Namecheap registration, the GitLab project, and the non-secret GitLab AWS variables. Keep `infra/` and `docs/aws-restore.md` so the stack can be applied again. Do not close the AWS account: other projects share it, and a later restore can reuse it. New pipelines leave `DEPLOY_TARGET` off until a host is chosen. The `v1.0.0` and `v1.0.1` tag pipelines stay unchanged.
+
+Reason: The images and the restore notes are enough to put the same releases back on AWS. Leaving the account open preserves both that restore path and the other projects in the account.
+
+Trade-offs: The public demo stays down until P12. A restore has not been tested, and no restore time was measured. The bill after teardown has not been checked; charges can arrive late.
+
+## ADR-0043 DNS hosting on Cloudflare
+
+Status: Accepted (P11, 2026-12-30)
+
+Context: Namecheap is the registrar. Route 53 hosted `opsier.com`. The Route 53 zone was created by hand and was not fully owned by Terraform, but Terraform did own the live `api` and `app` records. Deleting that zone while Namecheap still delegated to it would take the domain off the internet.
+
+Decision: Move DNS hosting to Cloudflare before deleting the Route 53 zone. Keep registration at Namecheap. Point the name servers at Cloudflare, then delete the Route 53 zone only after public `NS` answers are the Cloudflare servers. On 2026-12-30 those answers were `huxley.ns.cloudflare.com` and `ziggy.ns.cloudflare.com`.
+
+Reason: The domain has to keep resolving after Route 53 is gone. Cloudflare can host the records without an AWS hosted zone, including during the downtime before P12.
+
+Trade-offs: At teardown, `api.opsier.com` and `app.opsier.com` still answered through the Cloudflare proxy. The planned records were DNS only. That proxy setting was not changed in this phase.

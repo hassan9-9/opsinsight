@@ -45,6 +45,10 @@ variables:
   # Build-time placeholder for MR pipelines. On protected refs the project-level API_URL variable
   # takes precedence over this YAML value.
   API_URL: "https://ci.example.com"
+  # AWS jobs run only when this is "aws". The default stays off so a push to main or a new
+  # tag does not call AWS after the teardown. Pipelines created from the v1.0.0 and v1.0.1
+  # tags keep the YAML stored in those tags and still deploy to AWS.
+  DEPLOY_TARGET: "off"
   # Disable telemetry and interactive prompts in CI.
   NEXT_TELEMETRY_DISABLED: "1"
   CI: "true"
@@ -244,8 +248,8 @@ package-push:
     GITLAB_OIDC_TOKEN:
       aud: https://gitlab.com
   rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $DEPLOY_TARGET == "aws" && $CI_COMMIT_BRANCH == "main"
+    - if: $DEPLOY_TARGET == "aws" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
   script:
     - apk add --no-cache aws-cli
     - . scripts/ci/aws-oidc.sh "$CI_PUSH_ROLE_ARN"
@@ -268,7 +272,7 @@ deploy-api:
     GITLAB_OIDC_TOKEN:
       aud: https://gitlab.com
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $DEPLOY_TARGET == "aws" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
       when: manual
   resource_group: production
   environment:
@@ -296,7 +300,7 @@ deploy-web:
     - job: deploy-api
       artifacts: false
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $DEPLOY_TARGET == "aws" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
   resource_group: production
   environment:
     name: production

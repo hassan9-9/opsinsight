@@ -15,16 +15,10 @@ results, and questions the tools cannot answer are refused.
 
 ## Live demo
 
-[https://app.opsier.com](https://app.opsier.com)
-
-Sign in with the shared VIEWER account:
-
-- Email: `demo@opsinsight.local`
-- Password: `P-XfHT-Kyvw3lEZou_zWXsl6`
-
-Everyone who uses this account shares its chat threads and its daily AI limit, so do not type
-anything private. The demo may be scaled down when it is not in use. For a guided tour, follow the
-[five-minute demo script](docs/demo-script.md).
+The hosted demo is offline until the next host. `https://app.opsier.com` and
+`https://api.opsier.com` are not a working deployment after the AWS teardown on 2026-12-30.
+Run the app locally with the steps below. The restore path for the old AWS host is
+[`docs/aws-restore.md`](docs/aws-restore.md).
 
 ## Architecture
 
@@ -71,9 +65,9 @@ the analytics schema. The worker runs report jobs from a BullMQ queue. Details a
 | AI       | Vercel AI SDK with OpenAI or an OpenAI-compatible provider                                 |
 | Web      | Next.js 16, React 19, Tailwind CSS 4, shadcn/ui, TanStack Query, React Hook Form, Recharts |
 | Shared   | `packages/shared`: DTO types, Zod schemas, chat stream and chart contracts                 |
-| Data     | PostgreSQL 16 and Redis 7 locally; Neon Postgres and ElastiCache Valkey in the demo        |
+| Data     | PostgreSQL 16 and Redis 7 locally; Neon Postgres remains, the AWS cache was removed in P11 |
 | Tooling  | pnpm workspaces, Node 24, ESLint, Prettier, Vitest                                         |
-| Delivery | GitLab CI, Docker, Trivy, Terraform, AWS ECS Fargate, Vercel                               |
+| Delivery | GitLab CI, Docker, Trivy, Terraform kept for an AWS restore, Vercel for the web app        |
 
 ## Repository layout
 
@@ -183,9 +177,11 @@ are in [`apps/api/.env.example`](apps/api/.env.example) and
 
 CI runs on [GitLab](https://gitlab.com/hassan.abunaser10/opsinsight/-/pipelines). The
 [GitHub repository](https://github.com/hassan9-9/opsinsight) is a read-only mirror. Every merge
-request is linted, typechecked, tested, and built. Pushes to `main` build, scan, and push the API
-image. A `vX.Y.Z` tag deploys the API to ECS Fargate and the web app to Vercel. Terraform defines
-the AWS resources. The full runbook is in [`docs/deployment.md`](docs/deployment.md).
+request is linted, typechecked, tested, and built. AWS is no longer the live host. New pipelines
+leave `DEPLOY_TARGET` off, so a push to `main` or a new tag does not call AWS. The `v1.0.0` and
+`v1.0.1` tag pipelines still contain the old AWS jobs. Restore notes are in
+[`docs/aws-restore.md`](docs/aws-restore.md). The previous AWS runbook is in
+[`docs/deployment.md`](docs/deployment.md).
 
 ## Documentation
 

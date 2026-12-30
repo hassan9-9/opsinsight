@@ -11,6 +11,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - MIT license in `LICENSE`, a README link to that file, and `"license": "MIT"` in the root, API, web, and shared `package.json` files.
 - ADR-0041 recording the license choice. `v1.0.0` and `v1.0.1` were published without a license file.
+- `docs/aws-restore.md`, including the image archive, the DNS move, the teardown record, and the untested AWS restore path.
+- ADR-0042 and ADR-0043.
+
+### Changed
+
+- `v1.0.0` and `v1.0.1` images were copied from ECR to the GitLab container registry with matching digests.
+- `opsier.com` DNS hosting moved from Route 53 to Cloudflare. The Route 53 zone was deleted after the name-server change.
+- The AWS demo stack and its Terraform state bucket were destroyed. Neon, Vercel, and the other projects in the AWS account were kept.
+- New GitLab pipelines leave `DEPLOY_TARGET` off, so they do not call AWS. The `v1.0.x` tag pipelines are unchanged.
+- The README says the hosted demo is offline until the next host.
 
 ## [1.0.1] - 2026-12-28
 

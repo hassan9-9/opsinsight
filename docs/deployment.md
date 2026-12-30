@@ -1,8 +1,13 @@
 # OpsInsight deployment (demo)
 
-This document is the runbook for the **demo** environment (ADR-0007, ADR-0033 to ADR-0040).
-P8a built the AWS stack and the bash deploy scripts. P8b runs them from GitLab CI: every
-`vX.Y.Z` tag can deploy the API and worker to ECS and the web app to Vercel production.
+This document is the runbook for the **demo** environment (ADR-0007, ADR-0033 to ADR-0043).
+P8a built the AWS stack and the bash deploy scripts. P8b ran them from GitLab CI.
+
+**Current status (2026-12-30):** AWS is no longer the live host (ADR-0042). The demo stack,
+the Route 53 zone, and the Terraform state bucket were removed. DNS for `opsier.com` is on
+Cloudflare (ADR-0043). Neon and Vercel remain. The hosted demo stays down until the next
+host. New pipelines leave `DEPLOY_TARGET` off. To put the AWS stack back, use
+[`aws-restore.md`](aws-restore.md). The steps below describe the retired AWS deployment.
 
 The first release, `v1.0.0`, was deployed on 2026-12-28 by
 [pipeline 3255062683](https://gitlab.com/hassan.abunaser10/opsinsight/-/pipelines/3255062683).
@@ -11,7 +16,7 @@ The first release, `v1.0.0`, was deployed on 2026-12-28 by
 
 ```text
 Browser
-  -> https://app.opsier.com  (Vercel production; Route 53 CNAME -> Vercel's project CNAME target)
+  -> https://app.opsier.com  (Vercel production; DNS is on Cloudflare)
   -> /api/*  (Next external rewrite, API_URL=https://api.opsier.com)
   -> ALB HTTPS (ACM) in AWS ap-south-1
   -> ECS Fargate api (public subnet, inbound from ALB only)
@@ -24,16 +29,16 @@ One-off ECS migrate task runs `prisma migrate deploy` with DIRECT_URL.
 
 Environment inputs and where each one is configured:
 
-| Input          | Value                                                              | Configured in                                       |
-| -------------- | ------------------------------------------------------------------ | --------------------------------------------------- |
-| AWS account    | `<aws-account-id>`                                                 | AWS CLI profile used for Terraform                  |
-| AWS region     | `ap-south-1` (ADR-0033 default remains `eu-central-1`)             | `region` in `terraform.tfvars` and `backend.hcl`    |
-| Domain         | `opsier.com` (Namecheap registration; DNS hosting on Route 53)     | `route53_zone_id` in `terraform.tfvars`             |
-| API hostname   | `api.opsier.com`                                                   | `api_domain_name` in `terraform.tfvars`             |
-| Web hostname   | `app.opsier.com` (Vercel Hobby project, root directory `apps/web`) | `web_domain_name`, `web_origin`, `web_cname_target` |
-| Neon project   | `<neon-project-id>` (`eu-central-1`, database `neondb`)            | `DATABASE_URL` and `DIRECT_URL` in Secrets Manager  |
-| Budget email   | `<budget-email>`                                                   | `budget_email` in `terraform.tfvars`                |
-| GitLab project | `hassan.abunaser10/opsinsight` (ID `87315921`)                     | `gitlab_project_id` in `terraform.tfvars`           |
+| Input          | Value                                                              | Configured in                                            |
+| -------------- | ------------------------------------------------------------------ | -------------------------------------------------------- |
+| AWS account    | `<aws-account-id>`                                                 | AWS CLI profile used for Terraform                       |
+| AWS region     | `ap-south-1` (ADR-0033 default remains `eu-central-1`)             | `region` in `terraform.tfvars` and `backend.hcl`         |
+| Domain         | `opsier.com` (Namecheap registration; DNS hosting on Cloudflare)   | Cloudflare DNS; `route53_zone_id` stays empty on restore |
+| API hostname   | `api.opsier.com`                                                   | `api_domain_name` in `terraform.tfvars`                  |
+| Web hostname   | `app.opsier.com` (Vercel Hobby project, root directory `apps/web`) | `web_domain_name`, `web_origin`, `web_cname_target`      |
+| Neon project   | `<neon-project-id>` (`eu-central-1`, database `neondb`)            | `DATABASE_URL` and `DIRECT_URL` in Secrets Manager       |
+| Budget email   | `<budget-email>`                                                   | `budget_email` in `terraform.tfvars`                     |
+| GitLab project | `hassan.abunaser10/opsinsight` (ID `87315921`)                     | `gitlab_project_id` in `terraform.tfvars`                |
 
 The real AWS account ID, Neon project ID, and budget email are replaced by placeholders here and
 in the example files. They remain in git history, and the AWS account ID and Neon host appear in
@@ -508,14 +513,13 @@ aws ecs update-service --region ap-south-1 --cluster opsinsight-demo \
 The ALB, ElastiCache, and public IPv4 addresses keep billing while the services are at zero.
 Scale back up with `--desired-count 1` on both services.
 
-Full AWS teardown (Neon and the state bucket survive):
+The 2026-12-30 teardown already destroyed `infra/demo`, the Route 53 zone, and the state
+bucket. Neon, Vercel, and the other projects in the AWS account were kept. The order, the
+inventory, and the later bill check are in [`aws-restore.md`](aws-restore.md).
 
-```bash
-cd infra/demo
-terraform destroy
-```
-
-Do **not** destroy `infra/bootstrap` unless you intend to retire remote state.
+A future teardown of a restored stack follows that same document. Do not delete resources
+that belong to another project. Do not close the AWS account as part of an OpsInsight
+teardown.
 
 ## Rotating secrets
 

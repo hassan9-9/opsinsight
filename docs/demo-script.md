@@ -1,6 +1,7 @@
 # OpsInsight demo script
 
-A five-minute walkthrough of [https://app.opsier.com](https://app.opsier.com). The same steps work
+A five-minute walkthrough of the hosted demo. That host is offline until the next deployment.
+The same steps work
 locally at `http://localhost:3000`.
 
 ## Before the demo
