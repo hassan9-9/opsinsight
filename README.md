@@ -217,4 +217,4 @@ See the [SRS known gaps](docs/srs.md#known-gaps-in-v1) and the
 
 ## License
 
-Portfolio project. All rights reserved.
+This project is licensed under the [MIT License](LICENSE).

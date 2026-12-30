@@ -5,6 +5,13 @@ All notable changes to OpsInsight are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- MIT license in `LICENSE`, a README link to that file, and `"license": "MIT"` in the root, API, web, and shared `package.json` files.
+- ADR-0041 recording the license choice. `v1.0.0` and `v1.0.1` were published without a license file.
+
 ## [1.0.1] - 2026-12-28
 
 ### Added
@@ -49,5 +56,6 @@ First release. Phase numbers refer to `docs/phases-and-prompts.md`.
 - **CI/CD (P8b):** GitLab pipeline with Terraform and shell checks, Trivy image scanning, ECR push
   through OIDC, and tag-based deployment to ECS and Vercel.
 
+[Unreleased]: https://gitlab.com/hassan.abunaser10/opsinsight/-/compare/v1.0.1...HEAD
 [1.0.1]: https://gitlab.com/hassan.abunaser10/opsinsight/-/compare/v1.0.0...v1.0.1
 [1.0.0]: https://gitlab.com/hassan.abunaser10/opsinsight/-/tags/v1.0.0

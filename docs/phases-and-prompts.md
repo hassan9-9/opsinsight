@@ -23,7 +23,10 @@ How this file is used:
 | P7c   | `feature/web-reports-and-activity` | Audit read API, Reports list/detail/download/retry, Activity (tool calls, model calls, usage), Users admin page, polish                                                                                                             | Fixed        | Done (merged to `develop`)        |
 | P8a   | `chore/infra-terraform`            | Production Dockerfile; Terraform (VPC, ECR, ECS Fargate api + worker + migrate task, ALB + ACM, ElastiCache Valkey, IAM incl. GitLab OIDC role, Secrets Manager, logs, budget); Neon; manual first deploy; deploy scripts           | Fixed        | Done (merged to `develop`)        |
 | P8b   | `ci/gitlab-pipeline`               | `.gitlab-ci.yml`: infra + shellcheck, image build + Trivy scan (push on `main` and `v*` tags via OIDC), tag-triggered manual deploy (migrate, api, worker, Vercel prod at `app.opsier.com`), Vercel MR previews, GitHub push mirror | Fixed        | Done (merged to `main`, `v1.0.0`) |
-| P9    | `docs/v1-release`                  | Docs match production (OIDC, Neon, status), README final, CHANGELOG, SRS acceptance evidence, demo script, screenshots, secret scan, `v1.0.1` release and rollback rehearsal                                                        | Fixed        | In review                         |
+| P9    | `docs/v1-release`                  | Docs match production (OIDC, Neon, status), README final, CHANGELOG, SRS acceptance evidence, demo script, screenshots, secret scan, `v1.0.1` release and rollback rehearsal                                                        | Fixed        | Done (merged to `main`, `v1.0.1`) |
+| P10   | `docs/license`                     | MIT license: `LICENSE`, README section, `license` fields, ADR                                                                                                                                                                       | Fixed        | Next                              |
+| P11   | `chore/railway-hosting`            | Move the API, worker, and Valkey from AWS to Railway, image in the GitLab registry, DNS from Route 53 to Cloudflare, AWS jobs kept behind `DEPLOY_TARGET`, release `v1.1.0`                                                         | Fixed        | Not started                       |
+| P12   | `chore/aws-teardown`               | Archive the `v1.0.x` images, `docs/aws-restore.md`, teardown checklist, remove everything from AWS, release `v1.1.1`                                                                                                                | Fixed        | Not started                       |
 
 ## v1.1 backlog
 
@@ -1288,6 +1291,205 @@ Hassan explicitly chose to publish the VIEWER login. pnpm format:check, lint, ty
 must pass. Stop after P9 and report per the workflow rule.
 ```
 
+## P10: License (fixed)
+
+Written 2026-12-29 against `main` at `748c455` (`v1.0.1`). Input from Hassan: confirm MIT and the copyright name (default: `Hassan Abu Naser`, from the git history). P10 needs no release of its own; it ships in `v1.1.0`.
+
+```text
+Implement Phase P10 only. Read README.md, CHANGELOG.md, the four package.json files, and the end
+of docs/decisions.md.
+
+Goal: the repository has a clear open source license instead of "All rights reserved".
+
+Deliverables:
+1. LICENSE at the repository root: the unmodified MIT text, "Copyright (c) 2026 <confirmed name>".
+2. README.md: replace the License section with one line that links to LICENSE.
+3. "license": "MIT" in the root, api, web, and shared package.json files. Keep "private": true;
+   it only prevents publishing to npm.
+4. ADR-0041: why MIT, and why not Apache-2.0, AGPL-3.0, a noncommercial license, or all rights
+   reserved. State that v1.0.0 and v1.0.1 were published without a license file.
+5. CHANGELOG.md: an Unreleased section. docs/progress.md: P10 status.
+
+Manual verification to provide: GitLab and GitHub both detect the license as MIT after the merge.
+
+Constraints: follow .cursor/rules. No other changes. No git mutations. pnpm format:check, lint,
+typecheck, and test must pass. Stop after P10 and report per the workflow rule.
+```
+
+## P11: Move hosting from AWS to Railway (fixed)
+
+Written 2026-12-29 against `main` at `748c455` (`v1.0.1`). AWS credits are used up and the stack costs about $80 a month. The web app stays on Vercel and Postgres stays on Neon, both on free plans. Only the API, the worker, Redis, the image registry, and DNS leave AWS. Prices below were read on 2026-12-29.
+
+| Option                             | Approx. monthly cost        | Verdict                                                                                               |
+| ---------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Railway Hobby**                  | $5 minimum, estimated $5-7  | **Chosen.** Runs the existing image, no server to maintain, TLS and custom domain included, Amsterdam |
+| Small VPS (OVHcloud VPS-1, netcup) | about EUR 4.50-8 before VAT | Fallback. Fixed price, but Hassan patches and secures the server. EIH already shows this shape        |
+| Render                             | $7 (API sleeps) or $14      | No free worker. The free API sleeps after 15 minutes and takes about a minute to wake                 |
+| Oracle Cloud Always Free           | $0                          | ARM image needed, capacity is often unavailable, and idle servers can be reclaimed                    |
+| Hetzner CX23                       | EUR 5.99 before VAT         | Listed as not available on 2026-12-29                                                                 |
+
+Railway bills memory at $10 per GB and CPU at $20 per vCPU per month. The estimate assumes the three services together use about 0.4 to 0.6 GB. **That is not measured**; deliverable 1 measures it before anything depends on it.
+
+Inputs Hassan provides before starting (not code): a Railway account on the Hobby plan with a usage alert and hard limit (the minimum hard limit is $10), a free Cloudflare account, access to Namecheap, a full export of the Route 53 records for `opsier.com`, and the current production secrets.
+
+Facts (verify, do not re-derive):
+
+- The application makes no AWS calls. It needs a container host, `DATABASE_URL`, `REDIS_URL`, and the variables in `infra/demo/ecs.tf`. One image runs `node dist/main.js`, `node dist/worker.js`, and `./node_modules/.bin/prisma migrate deploy`.
+- Neon is in `eu-central-1` (Frankfurt), so Railway in Amsterdam should be much closer than ECS in `ap-south-1` was (about 120 ms).
+- Neon Free allows 100 CU-hours, 1 GB storage, and 5 GB of transfer per project each month. `/health/ready` queries Postgres, so a frequent monitor on it would keep Neon awake. Platform health checks must use `/api/v1/health`.
+- Railway Hobby pulls only public registry images. The GitLab project is public, so its registry is public by default.
+- New Railway environments resolve private hostnames to IPv4 and IPv6. Older ones are IPv6 only, and then ioredis needs `family: 0`. `redis.module.ts` and `bullmq-connection.ts` do not set it, and the BullMQ helper ignores query parameters in `REDIS_URL`.
+- Railway documents `X-Real-IP` but not how it treats `X-Forwarded-For`. The right `TRUST_PROXY_HOPS` behind Vercel is unknown until tested.
+- Railway requests may stream for up to 15 minutes, and uploads must finish within 5 minutes.
+- The Railway CLI may not be able to change an image tag. Community reports use the GraphQL API: `serviceInstanceUpdate`, then `serviceInstanceDeployV2`. `serviceInstanceRedeploy` reuses the old image.
+- `opsier.com` DNS is hosted on Route 53. Deleting that zone before moving DNS takes down both `app` and `api`, although Vercel is not on AWS.
+- `package-push` runs on every push to `main` and needs AWS. It fails once AWS is gone.
+
+```text
+Implement Phase P11 only. Read docs/deployment.md, docs/architecture.md sections 2 and 7,
+docs/decisions.md ADR-0033 to ADR-0040, .gitlab-ci.yml, scripts/, infra/demo/ecs.tf,
+apps/api/Dockerfile, apps/api/src/redis/, and apps/api/src/config/env.schema.ts. The repository is
+the source of truth; the facts above docs/phases-and-prompts.md P11 must match what you find.
+Check current Railway, Cloudflare, and GitLab documentation before relying on their behavior.
+
+Goal: https://app.opsier.com and https://api.opsier.com run without AWS for about $5 to $7 a
+month, deployed from a vX.Y.Z tag, while AWS stays available as an optional deploy target.
+
+Deliverables:
+
+1. Go or no-go check, before other work: measure idle and busy memory of the api, worker, and
+   Valkey containers locally with docker stats (sign in, one Ask, one report, one CSV import).
+   Report the projected Railway cost. If it is above $8 a month, stop and let Hassan choose
+   between Railway and the VPS fallback.
+
+2. Railway setup, documented step by step for Hassan in docs/deployment.md:
+   - One project, one production environment, region EU West (Amsterdam), three services:
+     api (public, health check /api/v1/health), worker (no domain), valkey (private, password,
+     maxmemory-policy noeviction, small volume).
+   - api and worker use the same image with different start commands. Never let them sleep: the
+     worker has to keep polling the queue.
+   - Migrations run as the api pre-deploy command. A failed migration must stop the deploy.
+   - A table of every variable by service: name, secret or plain, source. No values. Say in the
+     ADR if DIRECT_URL is now visible to the api service, which was not the case on ECS.
+   - Usage alert and hard limit, and what happens when the limit is reached (services stop).
+
+3. Application changes only if a test proves they are needed: dual-stack Redis lookup, and
+   TRUST_PROXY_HOPS. Prove the client IP through Vercel and through api.opsier.com directly, and
+   check that a forged X-Forwarded-For cannot bypass login throttling. Add unit tests for any
+   change.
+
+4. GitLab CI:
+   - Build once, scan with Trivy, and push to the GitLab Container Registry with the built-in job
+     token: sha-<12> on main, and vX.Y.Z on the same digest for tags. Refuse to move an existing
+     version tag.
+   - DEPLOY_TARGET variable: railway (default) or aws. The current AWS jobs and scripts stay and
+     run only for aws. No AWS job may run or fail on the default path.
+   - deploy-api for Railway (tags, manual, resource_group production): set the exact version on
+     api and worker, wait for both deployments to finish, fail on a failed deployment, then run
+     smoke.sh. Check /api/v1/health reports the released version.
+   - deploy-web stays as it is.
+   - The Railway token is a project token for this environment, masked and protected.
+   - Rollback is still "re-run the older tag's deploy jobs" for v1.1.0 and later.
+
+5. DNS move with no downtime, as a runbook for Hassan:
+   - Recreate every Route 53 record in Cloudflare as DNS only (no proxy), including any not
+     related to OpsInsight. Keep the ACM validation CNAME for api.opsier.com.
+   - Change the name servers at Namecheap while api still points to AWS, and confirm both sites
+     work. Move api to Railway (CNAME and TXT) only after that, so each step can be undone.
+   - Keep the Route 53 zone and AWS running until P12.
+
+6. Security: rotate the seed admin password and JWT_SECRET during the move, and use a separate
+   VIEWER account for the smoke test. Do not put any value in docs or logs.
+
+7. Docs: ADR-0042 (Railway, with the options table and trade-offs), ADR-0043 (DNS on
+   Cloudflare). Update architecture section 7, README (deployment and limitations), the
+   demo script, CHANGELOG 1.1.0, and progress.md. Set the package versions to 1.1.0. Keep the AWS
+   instructions, clearly marked as the optional target.
+
+Manual verification to provide: the production checklist in docs/deployment.md on the new host
+(session after reload, token streaming, CSV over 5 MB, per-client login throttling, a report
+reaching DONE); readiness latency before and after; a report stays QUEUED while the worker is
+stopped and completes after; the Railway usage page after 24 hours; no request reaching the AWS
+load balancer after the DNS change.
+
+Constraints: follow .cursor/rules. No product features. Do not create accounts, change DNS, deploy,
+run git mutations, or touch AWS; provide the steps. No secrets in the repository. pnpm
+format:check, lint, typecheck, and test must pass. Stop after P11 and report per the workflow rule.
+```
+
+## P12: Remove AWS and document the way back (fixed)
+
+Written 2026-12-29. Start only after `v1.1.0` has served `app.opsier.com` and `api.opsier.com` from Railway and Hassan confirms the P11 checklist.
+
+Answers this phase relies on:
+
+- **Existing tags stay usable.** `v1.0.0` and `v1.0.1` are git tags, so nothing in AWS can delete them. Their built images exist only in ECR and are lost with it unless they are copied first.
+- **They can run on AWS again.** Their pipelines know only AWS. With the stack restored, a new pipeline on the tag rebuilds or reuses the image and deploys it. A rebuilt image has a different digest, and the Trivy gate may fail on vulnerabilities published since then.
+- **They may also run on Railway,** because the image has no AWS dependency and is configured by environment variables. The database schema must still suit them. This is not tested.
+
+Facts (verify, do not re-derive):
+
+- `docs/deployment.md` is enough to build the stack from nothing, but not to tear it down or restore it quickly. Gaps: no order for DNS, no warning that `terraform destroy` also deletes the `app.opsier.com` record, nothing on the non-empty ECR repository, no complete list of what survives, and no short restore path.
+- `aws_ecr_repository.api` has no `force_delete`, so `terraform destroy` fails while it contains images. The setting works only after it has been applied, before the destroy.
+- The state bucket has `prevent_destroy` and versioning, so it needs separate steps and must go last. The bootstrap state is a local file.
+- The Route 53 zone was created by hand and is not in Terraform. Task definition revisions registered by the deploy scripts are not in Terraform either.
+- With `route53_zone_id = ""`, Terraform waits for ACM validation before it prints the records that validation needs. Create the certificate first with a targeted apply, or read the record from ACM.
+- `infra/demo/terraform.tfvars`, `backend.hcl`, `secrets.demo.json`, and the bootstrap state exist only on Hassan's `D:` drive, which has logged repeated disconnects and lost writes.
+- No inventory of the AWS account was possible on 2026-12-29 (no CLI credentials). Whether other projects, such as EIH, share the account is unknown.
+
+```text
+Implement Phase P12 only. Read docs/deployment.md, infra/, scripts/, .gitlab-ci.yml, and
+docs/decisions.md ADR-0033 to ADR-0043. The repository is the source of truth; the facts above
+docs/phases-and-prompts.md P12 must match what you find.
+
+Goal: AWS holds nothing that costs money, and docs/aws-restore.md is the shortest tested-as-far-as-
+possible path to bring OpsInsight back on AWS.
+
+Part A: before the teardown
+
+1. Archive: a script that copies v1.0.0 and v1.0.1 from ECR to the GitLab registry without
+   rebuilding, and compares digests. Hassan runs it. Stop if a digest differs.
+2. Backup checklist: terraform.tfvars, backend.hcl, secrets.demo.json, and the bootstrap state go
+   to a password manager or encrypted storage that is not the D: drive. Never to git.
+3. Terraform: force_delete on the ECR repository, with a comment explaining the apply-then-destroy
+   order. Keep all other infra code so that it can be applied again.
+4. docs/aws-restore.md:
+   - What is needed: account, credentials, backups, and a DNS login.
+   - Same account and new account as separate paths, with a table of what changes. In the same
+     account only SUBNET_ID and SECURITY_GROUP_ID should change; verify this.
+   - Steps: bootstrap; certificate and its validation record in Cloudflare; full apply; put the
+     secret values; update GitLab variables from print-ci-variables.sh; copy the archived image to
+     ECR; set DEPLOY_TARGET=aws; deploy the tag; smoke test on the ALB; then move the api record.
+     Route 53 is not needed.
+   - Running v1.0.0 or v1.0.1 again, including the Trivy case and SKIP_TRIVY.
+   - Moving back to Railway, monthly cost while running, and the teardown again.
+   - Mark every step that has not been tested. Do not state a restore time that was not measured.
+
+Part B: teardown runbook (Hassan runs every command)
+
+5. Read-only inventory of every region first: compute, load balancers, databases, caches, disks,
+   snapshots, addresses, registries, buckets, secrets, logs, certificates, hosted zones, IAM.
+   Mark each item as OpsInsight or other. Hassan approves the list before anything is deleted.
+   Never delete an item that belongs to another project.
+6. Order: confirm live DNS no longer uses AWS; apply force_delete; terraform plan -destroy and
+   review it; terraform destroy in infra/demo; leftover task definitions, log groups, and access
+   keys; the Route 53 zone after its records are confirmed in Cloudflare; the state bucket last.
+7. Proof: repeat the inventory, check both sites, and check the bill after 24 to 48 hours and at
+   the end of the month, because charges arrive late. Explain closing the account as a separate
+   choice, with its effect on a later restore.
+
+Part C: afterwards
+
+8. ADR-0044 (AWS retired as the live host, kept as an optional target). Update README, deployment.md,
+   architecture section 7, CHANGELOG 1.1.1, and progress.md. Set the package versions to 1.1.1.
+   Keep the GitLab AWS variables that are not secret, because the v1.0.x pipelines use them.
+
+Constraints: follow .cursor/rules. Never run terraform apply or destroy, or any AWS command that
+changes something. No git mutations. No secrets in the repository. pnpm format:check, lint,
+typecheck, and test must pass, and the infra and shellcheck jobs must be green. Stop after Part A
+and wait for Hassan's confirmation before Part B, and again before Part C.
+```
+
 ---
 
 ## Change log
@@ -1299,3 +1501,4 @@ must pass. Stop after P9 and report per the workflow rule.
 - 2026-12-21: P8a marked done (merged to `develop` at `7e6c82e`). P8b finalized as a fixed prompt grounded in the merged P8a scripts, OIDC roles, ECR lifecycle policy, and `.gitlab-ci.yml`: web at `https://app.opsier.com` (Route 53 CNAME in Terraform), image push on `main` and `v*` tags only (MRs and `develop` build + Trivy-scan without pushing), idempotent/scan-first `build-and-push.sh`, `register-task-defs.sh` cleanup, `ecr:DescribeImages` on `ci_deploy`, separate `v*`/`sha-` ECR lifecycle rules, Vercel production from tag via CLI, and GitHub push mirror.
 - 2026-12-28: P8b marked done (merged to `main` at `1b91648`, tagged and deployed as `v1.0.0`). P9 finalized as a fixed prompt. Because `v1.0.0` already exists, P9 ships as `v1.0.1` and adds a rollback rehearsal. Scope now includes the drift found in production: OIDC trust by GitLab project ID, Neon in `eu-central-1` with database `neondb`, the migrate `P1001` failure and retry, and SRS claims without evidence. "Real numbers from the first month" became cost to date, since the stack has not run for a month.
 - 2026-12-28: P9 in review. The v1.1 backlog is now a single grouped list that includes the SRS known gaps and the open items from `progress.md`.
+- 2026-12-29: P9 marked done (`v1.0.1` tagged, released, and live). P10 (MIT license), P11 (hosting from AWS to Railway, DNS to Cloudflare, `v1.1.0`), and P12 (AWS teardown and restore runbook, `v1.1.1`) added as fixed prompts, because the AWS credits are used up.

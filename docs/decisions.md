@@ -523,3 +523,22 @@ Decision: Hassan chose on 2026-12-28 to keep Neon in `eu-central-1` with databas
 Reason: The demo works as deployed, and moving the database means a new Neon project, a data copy or re-seed, and new connection strings in Secrets Manager.
 
 Trade-offs: Every database round trip from ECS pays roughly 120 ms. Requests that run several queries in sequence add that cost each time, and the first request after Neon scales to zero is slower. A production deployment would colocate the database and the API.
+
+## ADR-0041 MIT license
+
+Status: Accepted (P10, 2026-12-30)
+
+Context: The public repository and the `v1.0.0` and `v1.0.1` releases were published without a license file. The README said "Portfolio project. All rights reserved." Without a license, other people have no clear permission to use, copy, or modify the code.
+
+Decision: License the repository under the MIT License. The copyright line is `Copyright (c) 2026 Hassan Abu Naser`. The root, API, web, and shared `package.json` files set `"license": "MIT"` and keep `"private": true`. `private` only prevents publishing those packages to npm.
+
+Reason: MIT is a short, widely recognized open source license. It lets others use, study, change, and share the code, including in closed projects, as long as they keep the copyright notice and the license text. That matches a public portfolio repository.
+
+Alternatives considered:
+
+- Apache-2.0 is also permissive. It adds an explicit patent grant and a NOTICE-file rule. This repository does not need those extra terms, and MIT is the shorter default for a project of this size.
+- AGPL-3.0 requires anyone who runs a modified version as a network service to offer the corresponding source. That copyleft rule is stronger than this project needs. The goal is reuse and reading, not a requirement that hosted forks publish their changes.
+- A noncommercial license is not an open source license. It restricts who may use the code and leaves ordinary reuse unclear.
+- All rights reserved, or publishing with no license file, keeps every reuse right with the copyright holder. `v1.0.0` and `v1.0.1` were published in that state. From this change onward, the repository states the MIT terms.
+
+Trade-offs: MIT does not require modified versions to stay open, and it does not include Apache-2.0's patent grant. Those limits are accepted for this repository.
