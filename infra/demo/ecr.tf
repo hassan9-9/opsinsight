@@ -1,6 +1,10 @@
 resource "aws_ecr_repository" "api" {
   name                 = "${var.name_prefix}-api"
   image_tag_mutability = "IMMUTABLE"
+  # Default is false, and destroy then fails while the repository still holds images.
+  # Apply this change and wait for it to finish before terraform destroy. The apply
+  # only updates the repository setting; it does not delete images by itself.
+  force_delete = true
 
   image_scanning_configuration {
     scan_on_push = true

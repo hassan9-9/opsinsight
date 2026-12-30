@@ -338,7 +338,7 @@ Upload (multipart, size-limited) -> stream-parse CSV -> validate each row with Z
 - Evaluation: the seven reference questions in `use-cases.md` live in `src/eval/reference-questions.ts` with the expected tool per question. `pnpm --filter @opsinsight/api eval:questions` runs them against the demo dataset with a real provider and fails on a wrong tool choice or a refusal that still produced numbers. Not part of vitest or CI. P4 already covers the five tool-backed questions as SQL integration tests.
 - Not configured: without `AI_API_KEY` the API boots in development and the message route returns 503 `AI_NOT_CONFIGURED`; production refuses to boot. Reports (P6) still complete with KPI sections and a fixed note instead of a narrative.
 
-## 7. Deployment view (decided: ADR-0004, ADR-0006, ADR-0007, ADR-0033 to ADR-0040; built in P8a/P8b)
+## 7. Deployment view (decided: ADR-0004, ADR-0006, ADR-0007, ADR-0033 to ADR-0043; built in P8a/P8b, AWS retired in P11)
 
 ```mermaid
 flowchart LR
@@ -384,9 +384,14 @@ AWS from CI: GitLab OIDC only. push role: main + v* tags; deploy role: v* tags (
              sub = project_id:<id>:ref_type:<type>:ref:<ref>, set on the GitLab project (ADR-0039)
 Terraform: applied from the developer machine in v1; CI runs fmt/validate/tflint only
 
-Web:     Vercel at https://app.opsier.com (Route 53 CNAME, ADR-0038). Previews per merge request
-         (Git integration); production only from the tag pipeline (main Git deploys off, ADR-0035).
-         API_URL is the API domain; /api/* is an external rewrite (120 s to first byte, then streams).
+Status:  AWS is retired as the live host (ADR-0042). DNS for opsier.com is on Cloudflare
+         (ADR-0043). The public demo stays down until the next host. The diagram below is the
+         retired AWS shape, kept because infra/ and docs/aws-restore.md can apply it again.
+
+Web:     Vercel at https://app.opsier.com (ADR-0038). DNS is on Cloudflare, not Route 53.
+         Previews per merge request (Git integration); production only from the tag pipeline
+         (main Git deploys off, ADR-0035). API_URL is the API domain; /api/* is an external
+         rewrite (120 s to first byte, then streams).
 API:     ECS Fargate service, 0.5 vCPU / 1 GB, ALB target /api/v1/health, idle timeout 120 s (SSE).
 Worker:  ECS Fargate service, 0.25 vCPU / 0.5 GB, no load balancer, stopTimeout 120 s; desired 0..1.
 Migrate: one-off ECS task from the same image, `prisma migrate deploy`; only task with DIRECT_URL.
@@ -402,8 +407,9 @@ Images:  ECR opsinsight-api, immutable tags sha-<12> and vX.Y.Z on the same dige
 Network: no NAT; tasks in public subnets with public IPs, inbound only from the ALB security group.
 Proxy:   TRUST_PROXY_HOPS=2 (Vercel edge, ALB) so req.ip and throttling see the client.
 Cost:    about $80/month while running (ADR-0033); AWS Budgets alert; terraform destroy to tear down.
-DNS:     Domain may be registered elsewhere (e.g. Namecheap); Route 53 hosts DNS for ACM, the API
-         alias, and the web CNAME.
+DNS:     Namecheap remains the registrar. Cloudflare hosts DNS (ADR-0043). The Route 53 zone
+         was deleted after the name servers moved. An AWS restore puts ACM validation and the
+         API name in Cloudflare, not in a new Route 53 zone.
 ```
 
 Runbooks, Neon setup, OIDC setup, the cost table, secret rotation, CI variables, the release and rollback flow, troubleshooting, and the GitHub mirror live in [`deployment.md`](deployment.md).

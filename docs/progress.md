@@ -20,8 +20,26 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 | P8b   | `ci/gitlab-pipeline`               | Done        | Merged to `main` (`1b91648`), deployed as `v1.0.0` |
 | P9    | `docs/v1-release`                  | Done        | Merged to `main` (`748c455`), deployed as `v1.0.1` |
 | P10   | `docs/license`                     | Done        | MIT license on `docs/license`; ships with `v1.1.0` |
-| P11   | `chore/aws-teardown`               | Not started | Prompt fixed; downtime until P12; no live tag      |
+| P11   | `chore/aws-teardown`               | Done        | AWS demo removed; DNS on Cloudflare; no live tag   |
 | P12   | `chore/railway-hosting`            | Not started | Prompt fixed; after P11; `v1.1.0`                  |
+
+## P11: AWS teardown
+
+### What shipped
+
+- `v1.0.0` and `v1.0.1`, plus their `sha-` tags, were copied from ECR to the GitLab registry. The script reported matching digests.
+- `opsier.com` name servers are `huxley.ns.cloudflare.com` and `ziggy.ns.cloudflare.com`. The Route 53 zone was deleted after that check.
+- The demo stack was destroyed: 47 Terraform resources. The state bucket was emptied and deleted. Other projects in the AWS account were kept, including the unconfirmed secret `prod/opsinsight`.
+- `infra/demo/ecr.tf` sets `force_delete = true`. New pipelines default `DEPLOY_TARGET` to `off`.
+- `docs/aws-restore.md`, ADR-0042, and ADR-0043. The README says the hosted demo is offline until the next host.
+
+### Open items
+
+- After the destroy, `https://api.opsier.com/api/v1/health` timed out and `https://app.opsier.com/` still returned 200. Both names were still proxied by Cloudflare.
+- The AWS bill has not been checked. Check it after 24 to 48 hours and at the end of the month.
+- The AWS restore path has not been tested. No restore time was measured.
+- `prod/opsinsight` was left in place because Terraform does not create it.
+- P11 is not committed yet. The phase table in `docs/phases-and-prompts.md` still says Next.
 
 ## P10: MIT license
 
@@ -36,12 +54,12 @@ Updated at the end of every phase. The phase table mirrors `docs/phases-and-prom
 
 - GitLab and GitHub license detection as MIT is checked after the merge.
 
-## Checkpoint 2026-12-30 (after P10)
+## Checkpoint 2026-12-30 (after P11)
 
-- P10 is implemented on `docs/license` (`da9443a`). Merge it before starting P11.
-- The AWS credits are used up. Next: remove AWS (P11), accepting that the demo stays down, then host on Railway (P12) and release `v1.1.0`.
-- `opsier.com` DNS is still on Route 53. P11 moves it to Cloudflare before the hosted zone is deleted, even though the sites may be down.
+- P11 removed the AWS demo. DNS for `opsier.com` is on Cloudflare. The hosted demo stays down until P12.
+- Next: host on Railway (P12) and release `v1.1.0`. Do not create a Railway account until that phase starts.
 - Still open from P9: the seed admin password is recorded as not rotated, and no rollback rehearsal result is recorded.
+- Still open from P11: Cloudflare proxy mode, the delayed AWS bill check, and the untested restore.
 
 ## P9: v1 release documentation
 
